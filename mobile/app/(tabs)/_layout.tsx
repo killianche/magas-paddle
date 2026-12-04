@@ -107,7 +107,7 @@ export default function TabsLayout() {
         title: 'Главная', headerShown: false,
         tabBarIcon: ({ color, focused }) => <IconHome color={color as string} active={focused} /> }} />
       <Tabs.Screen name="bookings" options={{
-        title: 'Мои записи',
+        title: 'Записи',
         tabBarIcon: ({ color, focused }) => <IconRacket color={color as string} active={focused} /> }} />
       {/* Клуб может выключить турниры в админке — тогда вкладки нет совсем */}
       <Tabs.Screen name="tournaments" options={{
@@ -116,7 +116,7 @@ export default function TabsLayout() {
         tabBarIcon: ({ color, focused }) => <IconTrophy color={color as string} active={focused} /> }} />
       {/* Свои игры — локальные мини-турниры компании, без клуба и аккаунта */}
       <Tabs.Screen name="self-game" options={{
-        title: 'Своя игра',
+        title: 'Своя игра', headerShown: false,
         tabBarIcon: ({ color, focused }) => <IconUsers color={color as string} active={focused} /> }} />
     </Tabs>
   );

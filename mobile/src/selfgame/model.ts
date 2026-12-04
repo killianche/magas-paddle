@@ -258,3 +258,74 @@ export function teamStandings(game: Game): StandingRow[] {
 export function currentRoundMatches(game: Game): Match[] {
   return game.matches.filter(m => m.round === game.round);
 }
+
+/** Матч закончен: кто-то взял 11 очков с разницей минимум 2. */
+export function matchIsDone(m: Match): boolean {
+  if (m.scoreA == null || m.scoreB == null) return false;
+  const a = m.scoreA;
+  const b = m.scoreB;
+  return (a >= 11 || b >= 11) && Math.abs(a - b) >= 2;
+}
+
+/**
+ * Пересобирает состояние игры по введённым очкам: отмечает законченные матчи
+ * и заново расставляет победителей по сетке. Нужна для автoсохранения и для
+ * отмены очка: если счёт уменьшили, матч снова «идёт», а сетка чистится.
+ */
+export function rebuild(game: Game): Game {
+  const matches = game.matches.map(m => ({ ...m, done: matchIsDone(m) }));
+  const byId = new Map(matches.map(m => [m.id, m]));
+
+  if (game.format === 'playoff') {
+    for (const m of matches) {
+      if (m.round > 1) {
+        m.a = null;
+        m.b = null;
+      }
+    }
+    const rounds = [...new Set(matches.map(m => m.round))].sort((x, y) => x - y);
+    for (const r of rounds) {
+      const inRound = matches.filter(m => m.round === r).sort((x, y) => x.court - y.court);
+      inRound.forEach((m, idx) => {
+        if (!m.done || !m.a || !m.b) return;
+        const w = matchWinner(m);
+        if (!w) return;
+        const next = matches.filter(x => x.round === r + 1).sort((x, y) => x.court - y.court)[Math.floor(idx / 2)];
+        if (!next) return;
+        const slot: 'a' | 'b' = idx % 2 === 0 ? 'a' : 'b';
+        next[slot] = w === 'a' ? m.a : m.b;
+      });
+    }
+  }
+
+  let status: Game['status'] = 'live';
+  if (game.format === 'playoff') {
+    const lastRound = Math.max(...matches.map(m => m.round));
+    const final = matches.find(m => m.round === lastRound);
+    if (final?.done) status = 'done';
+  } else {
+    const total = Math.max(1, game.players.length - 1);
+    const lastRound = Math.max(...matches.map(m => m.round));
+    const lastMatches = matches.filter(m => m.round === lastRound);
+    if (lastRound >= total && lastMatches.length > 0 && lastMatches.every(m => m.done)) status = 'done';
+  }
+  return { ...game, matches, status };
+}
+
+/** Счёт матча после тапа: 0..99, без отрицательных. */
+export function applyPoint(
+  game: Game,
+  matchId: string,
+  side: 'a' | 'b',
+  delta: number,
+): Game {
+  const matches = game.matches.map(m => {
+    if (m.id !== matchId) return { ...m };
+    const a = m.scoreA ?? 0;
+    const b = m.scoreB ?? 0;
+    return side === 'a'
+      ? { ...m, scoreA: Math.max(0, Math.min(99, a + delta)), scoreB: b }
+      : { ...m, scoreA: a, scoreB: Math.max(0, Math.min(99, b + delta)) };
+  });
+  return rebuild({ ...game, matches });
+}
