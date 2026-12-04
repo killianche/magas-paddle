@@ -17,7 +17,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, DISP, DISP_MED, sheet, useTheme } from '../../src/theme';
 import { useClub } from '../../src/club';
-import { IconHome, IconTrophy, IconRacket } from '../../src/components/icons';
+import { IconUsers, IconHome, IconTrophy, IconRacket } from '../../src/components/icons';
 
 /** Высота самой панели без отступа снизу.
  *
@@ -114,6 +114,10 @@ export default function TabsLayout() {
         title: 'Турниры',
         href: club.showTournaments ? undefined : null,
         tabBarIcon: ({ color, focused }) => <IconTrophy color={color as string} active={focused} /> }} />
+      {/* Свои игры — локальные мини-турниры компании, без клуба и аккаунта */}
+      <Tabs.Screen name="self-game" options={{
+        title: 'Своя игра',
+        tabBarIcon: ({ color, focused }) => <IconUsers color={color as string} active={focused} /> }} />
     </Tabs>
   );
 }

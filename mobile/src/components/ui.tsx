@@ -2,9 +2,11 @@ import { Pressable, Text, View, ViewStyle, TextStyle, StyleSheet } from 'react-n
 import * as Haptics from 'expo-haptics';
 import { C, R, S, HIT, DISP, DISP_MED, TITLE, EYEBROW, BODY, sheet } from '../theme';
 
-export function Btn({ title, onPress, kind = 'primary', style }: {
+export function Btn({ title, onPress, kind = 'primary', style, disabled }: {
   title: string; onPress?: () => void;
   kind?: 'primary' | 'ghost' | 'danger' | 'wa'; style?: ViewStyle;
+  /** Недоступное действие: кнопка гаснет и не нажимается. */
+  disabled?: boolean;
 }) {
   const bg = kind === 'primary' ? C.lime : kind === 'wa' ? C.wa : 'transparent';
   const fg = kind === 'primary' ? C.onLime : kind === 'wa' ? C.onWa
@@ -12,12 +14,14 @@ export function Btn({ title, onPress, kind = 'primary', style }: {
   const border = kind === 'ghost' ? C.lineStrong : kind === 'danger' ? C.dangerBorder : 'transparent';
   return (
     <Pressable
+      disabled={disabled}
       onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress?.() }}
       style={({ pressed }) => [{
         backgroundColor: bg, borderColor: border, borderWidth: 1,
         borderRadius: R.lg, paddingVertical: 15, paddingHorizontal: 22,
         alignItems: 'center', minHeight: HIT,
-        opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.985 : 1 }],
+        opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
+        transform: [{ scale: pressed && !disabled ? 0.985 : 1 }],
       }, style]}>
       <Text style={{ color: fg, fontFamily: DISP, fontSize: 14, letterSpacing: 0.6,
         textTransform: 'uppercase' }}>{title}</Text>

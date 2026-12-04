@@ -216,3 +216,15 @@ export function IconInstagram({ size = 20, color = C.text }: P) {
     </Svg>
   );
 }
+
+/** Два игрока — «Своя игра» */
+export function IconUsers({ size = 24, color = C.dim2, active }: P) {
+  return (
+    <Svg {...base(size, color, active)}>
+      <Circle cx="9" cy="8.5" r="3" />
+      <Path d="M3.5 19c0-3.1 2.5-5.5 5.5-5.5s5.5 2.4 5.5 5.5" />
+      <Circle cx="16.5" cy="9.5" r="2.4" />
+      <Path d="M14.5 13.6c.6-.2 1.3-.3 2-.3 2.7 0 4.9 2.2 4.9 4.9" />
+    </Svg>
+  );
+}

@@ -73,6 +73,7 @@ export default function RootLayout() {
         <Stack.Screen name="prices" options={{ title: "Цены" }} />
         <Stack.Screen name="football" options={{ title: 'Мини-футбольное поле' }} />
         <Stack.Screen name="tournament" options={{ title: 'Турнир' }} />
+        <Stack.Screen name="self-game/[id]" options={{ title: 'Своя игра' }} />
         <Stack.Screen name="tournament-entry" options={{ title: 'Запись на турнир' }} />
         <Stack.Screen name="coaches" options={{ title: 'Тренеры' }} />
         <Stack.Screen name="coach" options={{ title: 'Тренер' }} />
