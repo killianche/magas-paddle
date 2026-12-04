@@ -205,26 +205,29 @@ function MatchCard({
         const val = (side === 'a' ? m.scoreA : m.scoreB) ?? 0;
         const isWinner = m.done && winner === side;
         return (
-          <View key={side} style={[s.teamRow, m.done && isWinner && s.teamWin]}>
-            <Pressable
-              disabled={!active || !ready}
-              accessibilityLabel={`Добавить очко: ${name}`}
-              onPress={() => onBump(side, 1)}
-              style={({ pressed }) => [s.teamTap, pressed && active && { opacity: 0.7 }]}>
-              <IconUsers size={16} color={isWinner ? C.onLime : C.lime} />
-              <Text style={[s.teamName, isWinner && { color: C.lime }]} numberOfLines={1}>{name}</Text>
-            </Pressable>
-            <View style={[s.score, isWinner && s.scoreWin]}>
-              <Text style={[s.scoreTxt, isWinner && { color: C.onLime }]}>{val}</Text>
+          <View key={side} style={[s.teamRow, isWinner && s.teamWin]}>
+            <Text style={[s.teamName, isWinner && { color: C.lime }]} numberOfLines={2}>{name}</Text>
+            <View style={s.scoreControls}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Убрать очко: ${name}`}
+                disabled={!ready || val === 0}
+                onPress={() => onBump(side, -1)}
+                style={({ pressed }) => [s.bigMinus, (!ready || val === 0) && { opacity: 0.3 }, pressed && { opacity: 0.6 }]}>
+                <Text style={s.bigMinusTxt}>−</Text>
+              </Pressable>
+              <View style={[s.scoreBox, isWinner && s.scoreBoxWin]}>
+                <Text style={[s.scoreTxt, isWinner && { color: C.onLime }]}>{val}</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Добавить очко: ${name}`}
+                disabled={!ready}
+                onPress={() => onBump(side, 1)}
+                style={({ pressed }) => [s.bigPlus, !ready && { opacity: 0.3 }, pressed && { opacity: 0.75 }]}>
+                <Text style={s.bigPlusTxt}>+</Text>
+              </Pressable>
             </View>
-            <Pressable
-              disabled={!active || !ready || val === 0}
-              accessibilityLabel={`Убрать очко: ${name}`}
-              onPress={() => onBump(side, -1)}
-              hitSlop={10}
-              style={({ pressed }) => [s.minus, (val === 0 || !active) && { opacity: 0.25 }, pressed && { opacity: 0.6 }]}>
-              <Text style={s.minusTxt}>−</Text>
-            </Pressable>
           </View>
         );
       })}
@@ -254,15 +257,17 @@ const s = sheet(() => ({
   doneTag: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: C.lime, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   doneTagTxt: { fontFamily: DISP_MED, fontSize: 10, color: C.onLime, textTransform: 'uppercase', letterSpacing: 0.3 },
 
-  teamRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingLeft: 14, paddingRight: 8, gap: 8, marginTop: 6 },
+  teamRow: { paddingHorizontal: 12, paddingVertical: 10, marginTop: 8, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.lineSoft },
   teamWin: { backgroundColor: 'rgba(201,242,61,0.08)' },
-  teamTap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  teamName: { flex: 1, fontFamily: BODY, fontSize: 16, color: C.text },
-  score: { minWidth: 46, height: 36, borderRadius: 8, backgroundColor: C.ink2, alignItems: 'center', justifyContent: 'center' },
-  scoreWin: { backgroundColor: C.lime },
-  scoreTxt: { fontFamily: DISP, fontSize: 19, color: C.text, fontVariant: ['tabular-nums'] },
-  minus: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  minusTxt: { fontFamily: BODY, fontSize: 20, color: C.dim },
+  teamName: { fontFamily: DISP_MED, fontSize: 16, color: C.text },
+  scoreControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  bigMinus: { flex: 1, height: 64, borderRadius: 14, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  bigMinusTxt: { fontFamily: DISP, fontSize: 30, color: C.dim, lineHeight: 34 },
+  scoreBox: { width: 96, height: 64, borderRadius: 14, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  scoreBoxWin: { backgroundColor: C.lime },
+  scoreTxt: { fontFamily: DISP, fontSize: 36, color: C.text, fontVariant: ['tabular-nums'], lineHeight: 40 },
+  bigPlus: { flex: 1, height: 64, borderRadius: 14, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center' },
+  bigPlusTxt: { fontFamily: DISP, fontSize: 30, color: C.onLime, lineHeight: 34 },
 
   table: { backgroundColor: C.surface },
   trow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 11 },
