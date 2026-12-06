@@ -1,155 +1,94 @@
-// Общие элементы «Своей игры» в духе Apple HIG: одинаковые поля, кнопки,
-// сегменты и плитки. Один стиль на все экраны, тач-зона не меньше 44 pt.
-import { forwardRef } from 'react';
-import {
-  Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle,
-} from 'react-native';
-import { C, R, DISP, DISP_MED, BODY, sheet } from '../theme';
+import { Image, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { HERO } from '../images';
+import { BODY, C, DISP, DISP_MED, HIT, R, S, TITLE, sheet } from '../theme';
+import { IconCheck, IconChevron, IconGrid, IconTrophy, IconUsers } from '../components/icons';
+import type { Format } from './model';
 
-export const FIELD_H = 44;
-export const TOUCH = 44;
-
-export const Field = forwardRef<TextInput, TextInputProps>(function Field(props, ref) {
-  return (
-    <TextInput
-      ref={ref}
-      placeholderTextColor={C.dim2}
-      {...props}
-      style={[u.field, props.style]}
-    />
-  );
-});
-
-export function PrimaryButton({
-  title, onPress, disabled, style,
-}: { title: string; onPress?: () => void; disabled?: boolean; style?: ViewStyle }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        u.primary,
-        disabled && { opacity: 0.4 },
-        pressed && !disabled && { opacity: 0.85 },
-        style,
-      ]}>
-      <Text style={u.primaryTxt}>{title}</Text>
-    </Pressable>
-  );
+export function GameHero({ title, subtitle }: { title: string; subtitle: string }) {
+  return <View style={s.hero}>
+    <Image source={HERO} style={s.photo} resizeMode="cover" accessible={false} />
+    <LinearGradient colors={['rgba(2,7,5,.18)', 'rgba(2,7,5,.95)']} style={s.photo} />
+    <Text accessibilityRole="header" style={s.heroTitle}>{title}</Text>
+    <Text style={s.heroText}>{subtitle}</Text>
+  </View>;
 }
 
-export function SecondaryButton({
-  title, onPress, style,
-}: { title: string; onPress?: () => void; style?: ViewStyle }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [u.secondary, pressed && { opacity: 0.6 }, style]}>
-      <Text style={u.secondaryTxt}>{title}</Text>
-    </Pressable>
-  );
+export function FormatIcon({ format, color = C.accent }: { format: Format; color?: string }) {
+  const Icon = format === 'americano' ? IconUsers : format === 'playoff' ? IconTrophy : IconGrid;
+  return <Icon size={22} color={color} />;
 }
 
-export function Segmented<T extends string>({
-  items, value, onChange,
-}: { items: ReadonlyArray<{ id: T; label: string }>; value: T; onChange: (v: T) => void }) {
-  return (
-    <View style={u.segment}>
-      {items.map(it => {
-        const on = it.id === value;
-        return (
-          <Pressable key={it.id} accessibilityRole="tab" accessibilityState={{ selected: on }}
-            onPress={() => onChange(it.id)}
-            style={({ pressed }) => [u.segBtn, on && u.segOn, pressed && !on && { opacity: 0.6 }]}>
-            <Text style={[u.segTxt, on && u.segTxtOn]} numberOfLines={1}>{it.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  return <View style={[u.card, style]}>{children}</View>;
-}
-
-export function Row({
-  title, subtitle, right, onPress, style,
-}: {
-  title: string;
-  subtitle?: string;
-  right?: React.ReactNode;
-  onPress?: () => void;
-  style?: ViewStyle;
+export function SelectRow({ title, subtitle, icon, selected, expanded, onPress }: {
+  title: string; subtitle?: string; icon?: React.ReactNode; selected?: boolean; expanded?: boolean; onPress: () => void;
 }) {
-  const body = (
-    <View style={[u.row, style]}>
-      <View style={{ flex: 1 }}>
-        <Text style={u.rowTitle} numberOfLines={1}>{title}</Text>
-        {subtitle ? <Text style={u.rowSub} numberOfLines={1}>{subtitle}</Text> : null}
-      </View>
-      {right}
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected, expanded }}
+    onPress={onPress} style={({ pressed }) => [s.row, selected && s.selected, pressed && s.pressed]}>
+    {icon ? <View style={s.icon}>{icon}</View> : null}
+    <View style={s.rowBody}>
+      <Text style={s.name}>{title}</Text>
+      {subtitle ? <Text style={s.meta}>{subtitle}</Text> : null}
     </View>
-  );
-  if (!onPress) return body;
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button"
-      style={({ pressed }) => [pressed && { opacity: 0.65 }]}>
-      {body}
-    </Pressable>
-  );
+    {selected ? <IconCheck size={18} color={C.accent} /> : <View style={expanded === undefined ? undefined : { transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}><IconChevron size={16} /></View>}
+  </Pressable>;
 }
 
-const u = sheet(() => ({
-  field: {
-    height: FIELD_H,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    backgroundColor: C.ink2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: C.line,
-    fontFamily: BODY,
-    fontSize: 16,
-    color: C.text,
-  },
-  primary: {
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: C.lime,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryTxt: { fontFamily: DISP_MED, fontSize: 16, color: C.onLime },
-  secondary: { height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  secondaryTxt: { fontFamily: BODY, fontSize: 15, color: C.lime },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: C.surface,
-    borderRadius: 9,
-    padding: 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: C.lineSoft,
-  },
-  segBtn: { flex: 1, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },
-  segOn: { backgroundColor: C.lime },
-  segTxt: { fontFamily: DISP_MED, fontSize: 13, color: C.dim },
-  segTxtOn: { color: C.onLime },
-  card: {
-    backgroundColor: C.surface,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: C.lineSoft,
-    overflow: 'hidden',
-  },
-  row: {
-    minHeight: TOUCH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  rowTitle: { fontFamily: DISP_MED, fontSize: 16, color: C.text },
-  rowSub: { fontFamily: BODY, fontSize: 13, color: C.dim, marginTop: 2 },
+export function Field(props: TextInputProps) {
+  return <TextInput placeholderTextColor={C.dim} {...props} style={[s.field, props.style]} />;
+}
+
+export function TextAction({ title, onPress, danger, label, disabled }: { title: string; onPress: () => void; danger?: boolean; label?: string; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} accessibilityState={{ disabled }}
+    onPress={onPress} style={[s.action, label ? s.compactAction : undefined, disabled ? s.pressed : undefined]}>
+    <Text style={[s.actionText, danger && { color: C.dangerText }]}>{title}</Text>
+  </Pressable>;
+}
+
+export function Segmented<T extends string>({ items, value, onChange }: {
+  items: ReadonlyArray<{ id: T; label: string }>; value: T; onChange: (value: T) => void;
+}) {
+  const wrap = items.length > 4;
+  return <View style={[s.segment, wrap && s.wrap]} accessibilityRole="tablist">
+    {items.map(({ id, label }) => (
+      <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: id === value }}
+        onPress={() => onChange(id)} style={[s.tab, wrap && s.wrappedTab, id === value && s.tabOn]}>
+        <Text style={[s.tabText, id === value && { color: C.accent }]}>{label}</Text>
+      </Pressable>
+    ))}
+  </View>;
+}
+
+export const gameStyles = sheet(() => ({
+  surface: { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: R.xl },
+  title: { ...TITLE.page, color: C.text, fontSize: 36, lineHeight: 40 },
+  heading: { ...TITLE.section, color: C.text },
+  meta: { fontFamily: BODY, fontSize: 14, lineHeight: 20, color: C.dim },
+  error: { fontFamily: BODY, fontSize: 14, lineHeight: 20, color: C.dangerText },
+  content: { paddingHorizontal: S.xl, gap: S.lg, width: '100%', maxWidth: 620, alignSelf: 'center' },
+}));
+
+const s = sheet(() => ({
+  hero: { minHeight: 194, overflow: 'hidden', borderRadius: R.xl, padding: S.xl,
+    backgroundColor: '#0A1D14', justifyContent: 'flex-end', gap: S.xs },
+  photo: { position: 'absolute', top: 0, left: 0, height: '100%', width: '100%' },
+  heroTitle: { ...TITLE.page, color: '#fff' },
+  heroText: { color: '#E1EAE0', fontFamily: BODY, fontSize: 14, lineHeight: 20 },
+  row: { ...gameStyles.surface, minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md },
+  rowBody: { flex: 1, minWidth: 0, gap: 3 },
+  selected: { borderColor: C.accent, backgroundColor: C.accentSoft },
+  pressed: { opacity: .72 },
+  icon: { width: 42, height: 42, borderRadius: R.md, backgroundColor: C.accentSoft, justifyContent: 'center', alignItems: 'center' },
+  name: { color: C.text, fontFamily: DISP, fontSize: 16 },
+  meta: { ...gameStyles.meta, fontSize: 13, lineHeight: 18 },
+  field: { minHeight: HIT, borderRadius: R.md, paddingHorizontal: S.md, borderWidth: 1, borderColor: C.line,
+    backgroundColor: C.surface, fontFamily: BODY, fontSize: 16, color: C.text },
+  action: { minHeight: HIT, justifyContent: 'center' },
+  compactAction: { minWidth: HIT, alignItems: 'center' },
+  actionText: { color: C.accent, fontFamily: DISP_MED, fontSize: 14 },
+  segment: { flexDirection: 'row', borderRadius: R.lg, backgroundColor: C.surface2, padding: 3, gap: 3 },
+  tab: { flex: 1, paddingHorizontal: 3, minHeight: HIT, borderRadius: R.md, alignItems: 'center', justifyContent: 'center' },
+  wrap: { flexWrap: 'wrap' },
+  wrappedTab: { flexBasis: '22%' },
+  tabOn: { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1 },
+  tabText: { color: C.dim, textAlign: 'center', fontFamily: DISP_MED, fontSize: 12 },
 }));

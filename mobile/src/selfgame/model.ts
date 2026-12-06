@@ -16,6 +16,7 @@ export interface Match {
   scoreA: number | null;
   scoreB: number | null;
   done: boolean;
+  scoreRules?: GameRules;
 }
 
 export interface Game {
@@ -29,6 +30,9 @@ export interface Game {
   round: number;
   status: 'live' | 'done';
   createdAt: number;
+  rules?: GameRules;
+  timer?: GameTimer;
+  finishedEarly?: boolean;
 }
 
 export const FORMATS: { id: Format; name: string; short: string; about: string; min: number }[] = [
@@ -50,7 +54,7 @@ export const FORMATS: { id: Format; name: string; short: string; about: string; 
     id: 'roundrobin',
     name: 'Круговой',
     short: 'Каждая пара играет с каждой',
-    about: 'Постоянные пары и полный круг: все играют со всеми, победитель — по очкам. Хорошо для 4–8 команд.',
+    about: 'Все пары сыграют друг с другом. Места определяются по победам, затем по очкам.',
     min: 2,
   },
 ];
@@ -60,36 +64,80 @@ export const formatName = (f: Format) => FORMATS.find(x => x.id === f)?.name ?? 
 let seq = 0;
 const uid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-function shuffle<T>(arr: T[], seed: number): T[] {
-  const a = [...arr];
-  let s = seed;
-  for (let i = a.length - 1; i > 0; i -= 1) {
-    s = (s * 1103515245 + 12345) % 2147483648;
-    const j = s % (i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
+export type GameRules = {
+  scoring: 'target' | 'total';
+  points: number;
+  winByTwo: boolean;
+  rounds: number;
+  timerMinutes: number;
+};
+
+export type GameTimer = {
+  elapsed: number;
+  startedAt?: number;
+};
+
+export function pauseTimer(game: Game, now = Date.now()): Game {
+  const timer = game.timer;
+  if (timer?.startedAt === undefined) return game;
+  return { ...game, timer: { elapsed: timer.elapsed + Math.max(0, now - timer.startedAt) } };
 }
 
-/** Один раунд американо: все игроки делятся на корты по четыре,
- *  пары внутри корта меняются от раунда к раунду. */
-export function americanoRound(players: string[], round: number): Match[] {
-  const ordered = shuffle(players, round * 7919 + 13);
-  const matches: Match[] = [];
-  for (let i = 0; i + 3 < ordered.length; i += 4) {
-    const [p1, p2, p3, p4] = ordered.slice(i, i + 4);
-    matches.push({
-      id: uid('m'),
-      round,
-      court: matches.length + 1,
-      a: [p1, p2],
-      b: [p3, p4],
-      scoreA: null,
-      scoreB: null,
-      done: false,
-    });
+export function rulesFor(game: Game): GameRules {
+  return game.rules ?? defaultRules(game.players.length);
+}
+
+export function defaultRules(players: number): GameRules {
+  return { scoring: 'target', points: 11, winByTwo: true, rounds: Math.max(1, players - 1), timerMinutes: 0 };
+}
+
+export function roundCount(game: Game): number {
+  return game.format === 'americano'
+    ? rulesFor(game).rounds
+    : Math.max(1, ...game.matches.map(match => match.round));
+}
+
+/** The circle rotation gives each player a different partner in every round. */
+export function americanoRound(players: string[], round: number, previous: Match[] = []): Match[] {
+  const rotating = players.slice(1);
+  const offset = (round - 1) % rotating.length;
+  const ordered = [players[0], ...rotating.slice(offset), ...rotating.slice(0, offset)];
+  const pairs: Pair[] = [];
+  for (let i = 0; i < ordered.length / 2; i++) {
+    pairs.push([ordered[i], ordered[ordered.length - 1 - i]]);
   }
-  return matches;
+  const meetings = new Map<string, number>();
+  const meetingKey = (a: string, b: string) => JSON.stringify(a < b ? [a, b] : [b, a]);
+  for (const match of previous) {
+    if (!match.a || !match.b) continue;
+    for (const a of match.a) for (const b of match.b) {
+      const key = meetingKey(a, b);
+      meetings.set(key, (meetings.get(key) ?? 0) + 1);
+    }
+  }
+
+  // A round has at most eight pairs. Try every pairing of courts and prefer
+  // the schedule with fewer repeat opponents, without altering the partners.
+  function assign(remaining: Pair[]): { cost: number; courts: [Pair, Pair][] } {
+    if (!remaining.length) return { cost: 0, courts: [] };
+    const [first, ...others] = remaining;
+    let best = { cost: Infinity, courts: [] as [Pair, Pair][] };
+    for (const [i, opponent] of others.entries()) {
+      let cost = 0;
+      for (const a of first) for (const b of opponent) {
+        cost += 3 ** (meetings.get(meetingKey(a, b)) ?? 0);
+      }
+      const rest = assign(others.filter((_, index) => index !== i));
+      if (cost + rest.cost < best.cost) {
+        best = { cost: cost + rest.cost, courts: [[first, opponent], ...rest.courts] };
+      }
+    }
+    return best;
+  }
+
+  return assign(pairs).courts.map(([a, b], index) => ({
+    id: uid('m'), round, court: index + 1, a, b, scoreA: null, scoreB: null, done: false,
+  }));
 }
 
 /** Сетка плей-офф: первый круг из пар, дальше — пустые слоты. */
@@ -128,11 +176,12 @@ function roundRobinMatches(teams: Pair[]): Match[] {
   const n = list.length;
   const matches: Match[] = [];
   for (let r = 0; r < n - 1; r += 1) {
+    let court = 1;
     for (let i = 0; i < n / 2; i += 1) {
       const a = list[i];
       const b = list[n - 1 - i];
       if (a && b) {
-        matches.push({ id: uid('m'), round: r + 1, court: i + 1, a, b, scoreA: null, scoreB: null, done: false });
+        matches.push({ id: uid('m'), round: r + 1, court: court++, a, b, scoreA: null, scoreB: null, done: false });
       }
     }
     const fixed = list[0];
@@ -148,6 +197,7 @@ export function createGame(input: {
   title: string;
   players: string[];
   teams: Pair[];
+  rules: GameRules;
 }): Game {
   const { format, players, teams } = input;
   const title = input.title.trim() || `Своя игра · ${formatName(format)}`;
@@ -165,12 +215,19 @@ export function createGame(input: {
     round: 1,
     status: 'live',
     createdAt: Date.now(),
+    rules: input.rules,
   };
 }
 
-export function nextAmericanoRound(game: Game): Game {
+export function nextRound(game: Game): Game {
+  const current = currentRoundMatches(game);
+  if (game.status !== 'live' || game.round >= roundCount(game) ||
+      !current.length || current.some(match => !match.done)) return game;
   const round = game.round + 1;
-  return { ...game, round, matches: [...game.matches, ...americanoRound(game.players, round)] };
+  const matches = game.format === 'americano'
+    ? [...game.matches, ...americanoRound(game.players, round, game.matches)]
+    : game.matches;
+  return { ...game, round, matches, timer: undefined };
 }
 
 /** Победитель матча по счёту; null при ничьей. */
@@ -184,10 +241,9 @@ export function matchWinner(m: Match): 'a' | 'b' | null {
 export function advancePlayoff(game: Game, matchId: string): Game {
   const matches = game.matches.map(m => ({ ...m }));
   const src = matches.find(m => m.id === matchId);
-  if (!src || !src.done) return game;
-  const winner = matchWinner(src);
-  if (!winner) return game;
-  const win = winner === 'a' ? src.a : src.b;
+  if (!src) return game;
+  const winner = src.done ? matchWinner(src) : null;
+  const win = winner === 'a' ? src.a : winner === 'b' ? src.b : null;
   const nextRound = matches.filter(m => m.round === src.round + 1);
   if (nextRound.length === 0) return { ...game, matches };
   const indexInRound = matches.filter(m => m.round === src.round).findIndex(m => m.id === matchId);
@@ -235,10 +291,10 @@ export function americanoStandings(game: Game): StandingRow[] {
 /** Таблица кругового/плей-офф по парам. */
 export function teamStandings(game: Game): StandingRow[] {
   const map = new Map<string, StandingRow>();
-  const key = (p: Pair) => p.join(' / ');
+  const key = (p: Pair) => JSON.stringify(p);
   const row = (p: Pair) => {
     const k = key(p);
-    const r = map.get(k) ?? { name: k, played: 0, wins: 0, points: 0, diff: 0 };
+    const r = map.get(k) ?? { name: p.join(' / '), played: 0, wins: 0, points: 0, diff: 0 };
     map.set(k, r);
     return r;
   };
@@ -259,73 +315,59 @@ export function currentRoundMatches(game: Game): Match[] {
   return game.matches.filter(m => m.round === game.round);
 }
 
-/** Матч закончен: кто-то взял 11 очков с разницей минимум 2. */
-export function matchIsDone(m: Match): boolean {
-  if (m.scoreA == null || m.scoreB == null) return false;
-  const a = m.scoreA;
-  const b = m.scoreB;
-  return (a >= 11 || b >= 11) && Math.abs(a - b) >= 2;
+export function canEditRound(game: Game): boolean {
+  return game.status === 'live' || (!game.finishedEarly && game.round === roundCount(game) &&
+    currentRoundMatches(game).length > 0 && currentRoundMatches(game).every(match => match.done));
 }
 
-/**
- * Пересобирает состояние игры по введённым очкам: отмечает законченные матчи
- * и заново расставляет победителей по сетке. Нужна для автoсохранения и для
- * отмены очка: если счёт уменьшили, матч снова «идёт», а сетка чистится.
- */
-export function rebuild(game: Game): Game {
-  const matches = game.matches.map(m => ({ ...m, done: matchIsDone(m) }));
-  const byId = new Map(matches.map(m => [m.id, m]));
-
-  if (game.format === 'playoff') {
-    for (const m of matches) {
-      if (m.round > 1) {
-        m.a = null;
-        m.b = null;
-      }
-    }
-    const rounds = [...new Set(matches.map(m => m.round))].sort((x, y) => x - y);
-    for (const r of rounds) {
-      const inRound = matches.filter(m => m.round === r).sort((x, y) => x.court - y.court);
-      inRound.forEach((m, idx) => {
-        if (!m.done || !m.a || !m.b) return;
-        const w = matchWinner(m);
-        if (!w) return;
-        const next = matches.filter(x => x.round === r + 1).sort((x, y) => x.court - y.court)[Math.floor(idx / 2)];
-        if (!next) return;
-        const slot: 'a' | 'b' = idx % 2 === 0 ? 'a' : 'b';
-        next[slot] = w === 'a' ? m.a : m.b;
-      });
-    }
-  }
-
-  let status: Game['status'] = 'live';
-  if (game.format === 'playoff') {
-    const lastRound = Math.max(...matches.map(m => m.round));
-    const final = matches.find(m => m.round === lastRound);
-    if (final?.done) status = 'done';
-  } else {
-    const total = Math.max(1, game.players.length - 1);
-    const lastRound = Math.max(...matches.map(m => m.round));
-    const lastMatches = matches.filter(m => m.round === lastRound);
-    if (lastRound >= total && lastMatches.length > 0 && lastMatches.every(m => m.done)) status = 'done';
-  }
-  return { ...game, matches, status };
+export function matchRules(game: Game, match: Match): GameRules {
+  return match.scoreRules ?? rulesFor(game);
 }
 
-/** Счёт матча после тапа: 0..99, без отрицательных. */
-export function applyPoint(
-  game: Game,
-  matchId: string,
-  side: 'a' | 'b',
-  delta: number,
-): Game {
-  const matches = game.matches.map(m => {
-    if (m.id !== matchId) return { ...m };
-    const a = m.scoreA ?? 0;
-    const b = m.scoreB ?? 0;
-    return side === 'a'
-      ? { ...m, scoreA: Math.max(0, Math.min(99, a + delta)), scoreB: b }
-      : { ...m, scoreA: a, scoreB: Math.max(0, Math.min(99, b + delta)) };
+export function adjustScore(game: Game, matchId: string, side: 'a' | 'b', delta: 1 | -1): Game {
+  if (!canEditRound(game)) return game;
+  const match = game.matches.find(item => item.id === matchId);
+  if (!match || !match.a || !match.b || match.round !== game.round || (match.done && delta === 1)) return game;
+
+  const a = match.scoreA ?? 0;
+  const b = match.scoreB ?? 0;
+  const scoreA = a + (side === 'a' ? delta : 0);
+  const scoreB = b + (side === 'b' ? delta : 0);
+  if (scoreA < 0 || scoreB < 0 || scoreA > 999 || scoreB > 999) return game;
+
+  const scoreRules = matchRules(game, match);
+  const fixedTotal = game.format === 'americano' && scoreRules.scoring === 'total';
+  if (fixedTotal && scoreA + scoreB > scoreRules.points && delta === 1) return game;
+  const done = fixedTotal ? scoreA + scoreB === scoreRules.points
+    : Math.max(scoreA, scoreB) >= scoreRules.points &&
+      Math.abs(scoreA - scoreB) >= (scoreRules.winByTwo ? 2 : 1);
+  const scored: Game = {
+    ...game,
+    status: 'live',
+    matches: game.matches.map(item => item === match
+      ? { ...item, scoreA, scoreB, done, scoreRules: scoreA || scoreB ? scoreRules : undefined }
+      : item),
+  };
+  const updateBracket = game.format === 'playoff' && (match.done || done);
+  return finishIfComplete(updateBracket ? advancePlayoff(scored, matchId) : scored);
+}
+
+export function changeRules(game: Game, rules: GameRules): Game {
+  if (game.status !== 'live') return game;
+  const previous = rulesFor(game);
+  return finishIfComplete({
+    ...game,
+    rules,
+    timer: previous.timerMinutes === rules.timerMinutes ? game.timer : undefined,
+    matches: game.matches.map(match => !match.scoreRules && (match.scoreA || match.scoreB || match.done)
+      ? { ...match, scoreRules: previous }
+      : match),
   });
-  return rebuild({ ...game, matches });
+}
+
+export function finishIfComplete(game: Game): Game {
+  const current = currentRoundMatches(game);
+  if (game.status !== 'live' || !current.length || current.some(match => !match.done)) return game;
+  const paused = pauseTimer(game);
+  return game.round >= roundCount(game) ? { ...paused, status: 'done' } : paused;
 }

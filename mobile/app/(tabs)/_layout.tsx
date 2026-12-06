@@ -11,7 +11,7 @@
 //
 // Раз панель поверх содержимого, каждый экран внутри вкладок оставляет снизу
 // запас (TAB_SPACE), иначе последняя карточка уезжает под неё.
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -117,6 +117,8 @@ export default function TabsLayout() {
       {/* Свои игры — локальные мини-турниры компании, без клуба и аккаунта */}
       <Tabs.Screen name="self-game" options={{
         title: 'Своя игра', headerShown: false,
+        tabBarLabel: width < 350 ? ({ color }) => <Text
+          style={{ color, fontFamily: DISP_MED, fontSize: 9.5, lineHeight: 13, marginTop: 2 }}>Своя игра</Text> : undefined,
         tabBarIcon: ({ color, focused }) => <IconUsers color={color as string} active={focused} /> }} />
     </Tabs>
   );

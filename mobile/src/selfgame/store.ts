@@ -1,37 +1,55 @@
-// Локальное хранилище «Своих игр». Данные живут в памяти приложения:
-// аккаунт и сервер не нужны, игры доступны, пока приложение открыто.
-import { useSyncExternalStore } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { Game } from './model';
 
-let games: Game[] = [];
-const subs = new Set<() => void>();
+const KEY = 'magas.self-games.v1';
+const empty = { games: [] as Game[], ready: false };
+let snapshot = empty;
+let load: Promise<void> | undefined;
+let pending = Promise.resolve();
+const subscribers = new Set<() => void>();
 
-function emit() { subs.forEach(fn => fn()); }
-
-function subscribe(fn: () => void) {
-  subs.add(fn);
-  return () => { subs.delete(fn); };
+function publish(games: Game[]) {
+  snapshot = { games, ready: true };
+  subscribers.forEach(listener => listener());
 }
 
-export function useGames(): Game[] {
-  return useSyncExternalStore(subscribe, () => games, () => games);
+function subscribe(listener: () => void) {
+  subscribers.add(listener);
+  return () => { subscribers.delete(listener); };
 }
 
-export function getGame(id: string): Game | undefined {
-  return games.find(g => g.id === id);
+async function hydrate() {
+  let games: Game[] = [];
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    const stored = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(stored)) games = stored;
+  } catch {
+    // The game is still playable if the device cannot read its archive.
+  }
+  publish(games);
+}
+
+function persist(games: Game[]) {
+  publish(games);
+  const data = JSON.stringify(games);
+  pending = pending.then(() => AsyncStorage.setItem(KEY, data)).catch(() => {});
+}
+
+export function useGames() {
+  useEffect(() => { load ??= hydrate(); }, []);
+  return useSyncExternalStore(subscribe, () => snapshot, () => empty);
+}
+
+export function getGame(id: string) {
+  return snapshot.games.find(game => game.id === id);
 }
 
 export function addGame(game: Game) {
-  games = [game, ...games];
-  emit();
+  persist([game, ...snapshot.games]);
 }
 
 export function updateGame(game: Game) {
-  games = games.map(g => (g.id === game.id ? game : g));
-  emit();
-}
-
-export function removeGame(id: string) {
-  games = games.filter(g => g.id !== id);
-  emit();
+  persist(snapshot.games.map(current => current.id === game.id ? game : current));
 }
