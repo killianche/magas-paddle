@@ -175,10 +175,10 @@ const LIGHT: Palette = {
 };
 
 /** Текущие цвета. Объект один и тот же, при смене темы переписывается.
- *  По умолчанию приложение светлое — тёмную человек включает сам. */
-export const C: Palette = { ...LIGHT };
+ *  До загрузки сохранённых настроек показываем клубную тёмную тему. */
+export const C: Palette = { ...DARK };
 
-let current: Mode = 'light';
+let current: Mode = 'dark';
 let version = 0;
 // Веб: фон страницы за приложением — сразу, а не только при смене темы
 if (typeof document !== 'undefined') document.body.style.backgroundColor = C.ink;

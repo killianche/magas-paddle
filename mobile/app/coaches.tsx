@@ -9,7 +9,7 @@ import { api, rub, mediaUrl, type ApiCoach } from '../src/api';
 import { useApi, useRefocus } from '../src/useApi';
 import { useClub } from '../src/club';
 import { Loading, Failed } from '../src/components/status';
-import { NotFound } from '../src/components/state';
+import { Btn } from '../src/components/ui';
 import { CoachFace, weekText } from '../src/components/coach';
 import { IconArrowRight } from '../src/components/icons';
 
@@ -25,8 +25,11 @@ export default function Coaches() {
 
   const list = q.data ?? [];
   if (!club.coachesOn || !list.length) return (<>{screen}
-    <NotFound title="Тренеров пока нет"
-      note="Клуб ещё не добавил тренеров. Забронируйте корт — играть можно и без тренировки." />
+    <ScrollView style={{ flex: 1, backgroundColor: C.ink }} contentContainerStyle={{ paddingVertical: S.xl }}
+      refreshControl={<RefreshControl refreshing={q.pulling} onRefresh={q.pull} tintColor={C.dim} />}>
+      <Text style={s.lead}>Запись с тренером пока недоступна. Можно забронировать корт для самостоятельной игры.</Text>
+      <Btn title="Выбрать корт" style={{ marginHorizontal: S.xl }} onPress={() => router.replace('/schedule')} />
+    </ScrollView>
   </>);
 
   return (
