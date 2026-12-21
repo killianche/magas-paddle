@@ -134,3 +134,20 @@ test('Общая сумма и старые матчи без журнала н�
   const next=nextRound(g);
   assert.equal(undoPoint(next,m.id),next);
 });
+
+test('Each minus corrects its own side after 11–6 and survives reload', () => {
+  let game = start('americano', 4);
+  const [m] = currentRoundMatches(game);
+  assert.equal(adjustScore(game, m.id, 'b', -1), game);
+  game = tap(tap(game, m, 'b', 6), m, 'a', 11);
+  const score = g => {
+    const [match] = currentRoundMatches(g);
+    return [match.scoreA, match.scoreB, match.done];
+  };
+  assert.deepEqual(score(game), [11, 6, true]);
+  game = adjustScore(JSON.parse(JSON.stringify(game)), m.id, 'b', -1);
+  assert.deepEqual(score(game), [11, 5, true]);
+  game = adjustScore(game, m.id, 'a', -1);
+  assert.deepEqual(score(game), [10, 5, false]);
+  assert.deepEqual(score(adjustScore(game, m.id, 'b', 1)), [10, 6, false]);
+});

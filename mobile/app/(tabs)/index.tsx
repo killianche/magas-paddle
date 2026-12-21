@@ -1,3 +1,4 @@
+import { CourtRain } from '../../src/components/CourtRain';
 // Главная — витрина клуба на живых данных.
 //
 import { useCallback, useEffect, useState } from 'react';
@@ -178,6 +179,7 @@ export default function Home() {
       <View style={[st.hero, { height: heroH }]}>
         <HeroPhoto source={hero} height={heroH} scrollY={scrim.scrollY}
           intro={motion.intro} calm={motion.calm} onReady={motion.start} />
+        {mode === 'dark' && !club.heroUrl && !motion.calm && <CourtRain/>}
         {/* Затемнение сверху и снизу: марка и кнопки белые, а фото бывает
             светлым — на нём белое иначе не читается */}
         {/* Затемнение мягче прежнего: по референсу фото должно читаться

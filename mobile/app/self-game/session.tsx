@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useWindowDimensions, BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { C, DISP, DISP_MED, HIT, R, S, TITLE, sheet, useTheme } from '../../src/
 import { Segmented, TextAction, gameStyles } from '../../src/selfgame/ui';
 import { RulesEditor } from '../../src/selfgame/rules';
 import {
-  isMatchPoint, undoPoint, adjustScore, americanoStandings, canEditRound, changeRules, currentRoundMatches, formatName, matchRules,
+  isMatchPoint, adjustScore, americanoStandings, canEditRound, changeRules, currentRoundMatches, formatName, matchRules,
   matchWinner, nextRound, pauseTimer, roundCount, rulesFor, teamStandings, type Game, type Match,
 } from '../../src/selfgame/model';
 import { getGame, updateGame, useGames } from '../../src/selfgame/store';
@@ -106,7 +106,7 @@ function GameDetail({ game }: { game: Game }) {
         {!live ? <Btn title="Сыграть ещё раз"
           onPress={() => router.navigate({ pathname: '/(tabs)/self-game', params: { repeat: game.id } })} /> : null}
         <Segmented value={tab} onChange={setTab} items={[{ id: 'matches', label: 'Матчи' }, { id: 'table', label: 'Таблица' }]} />
-        {tab === 'table' ? <View style={gameStyles.surface}>
+        {tab === 'table' ? <><View style={gameStyles.surface}>
           <View style={s.tableRow}>
             <Text style={[gameStyles.meta, s.flex]}>{americano ? 'Игрок' : 'Пара'}</Text>
             <Text style={s.stat}>Игры</Text><Text style={s.stat}>Поб.</Text><Text style={s.stat}>Очки</Text>
@@ -116,24 +116,7 @@ function GameDetail({ game }: { game: Game }) {
             <Text style={[s.name, s.flex]}>{row.name}</Text>
             <Text style={s.stat}>{row.played}</Text><Text style={s.stat}>{row.wins}</Text><Text style={[s.stat, s.points]}>{row.points}</Text>
           </View>)}
-        </View> : <>
-          <View style={s.toolbar}>
-            <View style={s.flex}>
-              <Text accessibilityRole="header" style={gameStyles.heading}>Раунд {game.round}<Text style={s.rest}> из {totalRounds}</Text></Text>
-              {current.length===1 && <Text style={gameStyles.meta}>Корт {current[0].court} · {targetLabel(game,current[0])}</Text>}
-            </View>
-            {live&&<RoundTimer game={game} complete={roundDone}/>}
-          </View>
-          <View style={s.progress}>
-            {Array.from({length:totalRounds},(_,i)=><View key={i} style={[s.segment,i<game.round&&s.filled,i===game.round-1&&!roundDone&&s.partial]}/>)}
-          </View>
-          {current.map(match => <MatchCard key={match.id} match={match} game={game} editable={canEditRound(game)} record={record} />)}
-          {live && roundDone && game.round < totalRounds
-            ? <Btn title={`Следующий раунд (${game.round + 1})`} onPress={() => {
-              const latest = getGame(game.id);
-              if (latest?.round === game.round) updateGame(nextRound(latest));
-            }} />
-            : null}
+        </View>
           {Array.from({ length: game.round - 1 }, (_, i) => game.round - i - 1).map(round => (
             <View key={round} style={s.history}>
               <Text accessibilityRole="header" style={s.name}>Раунд {round}</Text>
@@ -141,6 +124,21 @@ function GameDetail({ game }: { game: Game }) {
                 <MatchCard key={match.id} match={match} game={game} editable={false} record={record} />)}
             </View>
           ))}
+        </> : <>
+          <View style={[s.toolbar,{minHeight: HIT}]}>
+            <View style={s.flex}>
+              <Text accessibilityRole="header" style={gameStyles.heading}>Раунд {game.round}<Text style={s.rest}> из {totalRounds}</Text></Text>
+              {current.length===1 && <Text style={gameStyles.meta} accessibilityLiveRegion="polite">{matchLabel(game,current[0])}</Text>}
+            </View>
+            {live&&!roundDone&&<RoundTimer game={game}/>}
+          </View>
+          {current.map(match => <MatchCard key={match.id} match={match} game={game} editable={canEditRound(game)} record={record} />)}
+          {live && roundDone && game.round < totalRounds
+            ? <Btn title="Следующий раунд" onPress={() => {
+              const latest = getGame(game.id);
+              if (latest?.round === game.round) updateGame(nextRound(latest));
+            }} />
+            : null}
         </>}
     </ScrollView>
     <Modal visible={confirmFinish} animationType="fade" transparent onRequestClose={() => setConfirmFinish(false)}>
@@ -162,7 +160,7 @@ function GameDetail({ game }: { game: Game }) {
   </KeyboardAvoidingView>;
 }
 
-function RoundTimer({ game, complete }: { game: Game; complete: boolean }) {
+function RoundTimer({ game }: { game: Game }) {
   const minutes = rulesFor(game).timerMinutes;
   const [now, setNow] = useState(Date.now);
   const elapsed = game.timer?.elapsed ?? 0;
@@ -189,13 +187,16 @@ function RoundTimer({ game, complete }: { game: Game; complete: boolean }) {
     }
   }
 
+  const showTime = minutes || elapsed || active;
   return <View style={s.timer}>
+    {!!showTime && <>
     <IconClock size={20} color={C.accent} />
     <Text accessibilityLabel={minutes ? 'Таймер' : 'Секундомер'} style={s.timerValue}>
       {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
     </Text>
-    {!complete && <Pressable accessibilityRole="button" accessibilityLabel={active?'Пауза':elapsed&&seconds?'Продолжить':'Старт'}
-      onPress={toggle} style={s.circle}><Glyph color={C.accent} d={active?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4l13 8-13 8z'}/></Pressable>}
+    </>}
+    <Pressable accessibilityRole="button" accessibilityLabel={active?'Пауза':elapsed&&seconds?'Продолжить':'Старт'}
+      onPress={toggle} style={s.circle}><Glyph color={C.accent} d={active?'M7 5h3v14H7zM14 5h3v14h-3z':'M6 4l13 8-13 8z'}/></Pressable>
   </View>;
 }
 
@@ -203,8 +204,9 @@ function Glyph({d,color=C.text}:{d:string;color?:string}) {
   return <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><Path d={d}/></Svg>;
 }
 
-function targetLabel(game:Game,match:Match) {
+function matchLabel(game:Game,match:Match) {
   const r=matchRules(game,match);
+  if (!match.done && isMatchPoint(game,match)) return game.format==='americano' && r.scoring==='total' ? 'Последнее очко' : 'Матчбол';
   return game.format==='americano'&&r.scoring==='total'
     ? r.points+' '+plural(r.points,'очко','очка','очков')+' на матч'
     : 'До '+r.points+' '+plural(r.points,'очка','очков','очков');
@@ -213,6 +215,7 @@ function targetLabel(game:Game,match:Match) {
 function MatchCard({ match, game, editable, record }: {
   match: Match; game: Game; editable: boolean; record: (id: string, side: 'a' | 'b', delta: 1 | -1) => void;
 }) {
+  const {width,height}=useWindowDimensions();
   const a=match.scoreA??0, b=match.scoreB??0;
   if(!editable || !match.a || !match.b) return <View style={s.compact}>
     <Text style={s.meta}>Корт {match.court}</Text>
@@ -221,46 +224,39 @@ function MatchCard({ match, game, editable, record }: {
       <Text style={[s.name,matchWinner(match)===side&&s.won]}>{side==='a'?a:b}</Text>
     </View>)}
   </View>;
-  const rules=matchRules(game,match);
-  const total=game.format==='americano'&&rules.scoring==='total';
-  const point=isMatchPoint(game,match);
   const multiple=currentRoundMatches(game).length>1;
-  const distance=rules.winByTwo?'Разница в 2 очка':'Разница в 1 очко';
-  const legacy=!match.rally&&a+b>0;
+  const size = Math.min(128, Math.floor((Math.min(620,width)-70)/(Math.max(a,b)>99?4.4:2.9)));
+  const tileHeight = Math.max(244, Math.min(374, height * (multiple ? .32 : .41)));
   return <View style={s.board}>
-    {multiple&&<Text style={s.name}>Корт {match.court} · {targetLabel(game,match)}</Text>}
-    <Text accessibilityLiveRegion="polite" style={s.caption}>{match.done?'Матч завершён':
-      total?(point?'Последнее очко':'Осталось очков: '+(rules.points-a-b)):(point?'●  Матчбол · ':'')+distance}</Text>
+    {multiple&&<Text style={s.name}>Корт {match.court} · {matchLabel(game,match)}</Text>}
     <View style={s.tiles}>
       {(['a','b'] as const).map(side=>{
         const first=side==='a', score=first?a:b, team=match[side]!;
         const label=(first?'первой':'второй')+' пары, корт '+match.court+': '+team.join(' / ');
         const active=!match.done&&score<999;
-        return <View style={s.flex} key={side}>
+        const bright = match.done ? matchWinner(match)===side : first;
+        return <View style={[s.flex,s.column]} key={side}>
           <Pressable accessibilityRole="button" disabled={!active}
             accessibilityLabel={(active?'Добавить очко ':'Счёт ')+label+', счёт '+score}
             onPress={()=>record(match.id,side,1)}
-            style={({pressed})=>[s.tile,first&&s.bright,pressed&&s.pressed]}>
-            <Text style={[s.pair,first&&s.dark]}>{team.join('\n')}</Text>
-            <Text style={[s.score,score>99&&s.triple,first&&s.dark]} maxFontSizeMultiplier={1.05}
-              adjustsFontSizeToFit numberOfLines={1}>{score}</Text>
-            {active&&<View style={[s.add,first&&s.inverse]}><Glyph color={first?C.lime:C.ink} d="M2 12h20M12 2v20"/></View>}
+            style={({pressed})=>[s.tile,{minHeight:tileHeight},bright&&s.bright,pressed&&s.pressed]}>
+            <View>{team.map((player,i)=><Text key={i} numberOfLines={1} adjustsFontSizeToFit
+              style={[s.pair,bright&&s.dark]}>{player}</Text>)}</View>
+            <Text style={[s.score,{fontSize:size,lineHeight:Math.ceil(size*1.16)},bright&&s.dark]}
+              maxFontSizeMultiplier={1} adjustsFontSizeToFit numberOfLines={1}>{score}</Text>
+            <View style={s.add}>
+              {active ? <Glyph color={bright?C.onLime:C.text} d="M2 12h20M12 2v20"/> :
+                match.done && bright ? <Glyph color={C.onLime} d="M3 12l6 6L21 5"/> : null}
+            </View>
           </Pressable>
-          {legacy&&score>0&&<Pressable accessibilityRole="button" accessibilityLabel={'Убрать очко '+label}
-            style={s.undo} onPress={()=>record(match.id,side,-1)}><Text style={s.name}>−1</Text></Pressable>}
+          <Pressable disabled={!score} accessibilityRole="button" accessibilityLabel={'Убрать очко '+label}
+            style={({pressed})=>[s.minus,!score&&s.inactive,pressed&&s.pressed]}
+            onPress={()=>record(match.id,side,-1)}>
+            <Glyph d="M3 12h18"/>
+          </Pressable>
         </View>;
       })}
     </View>
-    {!legacy&&<Pressable disabled={!match.rally} accessibilityRole="button" accessibilityLabel={'Отменить последнее очко, корт '+match.court}
-      style={[s.undo,!match.rally&&s.inactive]} onPress={()=>{
-        const latest=getGame(game.id);
-        if(!latest)return;
-        const next=undoPoint(latest,match.id);
-        if(next!==latest)updateGame(next);
-      }}>
-      <Glyph d="M9 5l-6 6 6 6M3 11h12q6 0 6 7"/>
-      <Text style={s.name}>Отменить последнее очко</Text>
-    </Pressable>}
   </View>;
 }
 
@@ -278,24 +274,18 @@ const s = sheet(() => ({
   timer:{flexDirection:'row',alignItems:'center',gap:6},
   timerValue:{color:C.text,fontFamily:DISP_MED,fontSize:20,fontVariant:['tabular-nums']},
   rest:{fontSize:16,color:C.dim},
-  progress:{flexDirection:'row',gap:4},
-  segment:{flex:1,height:4,borderRadius:2,backgroundColor:C.surface3},
-  filled:{backgroundColor:C.accent},
-  partial:{opacity:.55},
   compact:{gap:S.sm,paddingVertical:10},
   history:{borderTopWidth:1,borderColor:C.line,paddingTop:S.lg},
   board:{gap:S.md},
   tiles:{flexDirection:'row',gap:10},
-  tile:{flex:1,backgroundColor:C.surface2,borderRadius:R.xl,justifyContent:'space-between',alignItems:'center',padding:12,paddingTop:22,gap:22},
+  column:{gap:10},
+  tile:{flex:1,backgroundColor:C.surface2,borderRadius:24,justifyContent:'space-between',alignItems:'center',paddingHorizontal:6,paddingVertical:21,gap:6},
   bright:{backgroundColor:C.lime},
-  pair:{color:C.text,textAlign:'center',fontSize:19,lineHeight:25,fontFamily:DISP_MED},
-  score:{color:C.text,fontFamily:DISP,fontSize:81,lineHeight:96,letterSpacing:-3,textAlign:'center',width:'100%',fontVariant:['tabular-nums']},
-  triple:{fontSize:52},
+  pair:{color:C.text,textAlign:'center',fontSize:19,lineHeight:24,fontFamily:DISP_MED},
+  score:{color:C.text,fontFamily:DISP,letterSpacing:-3,textAlign:'center',width:'100%',fontVariant:['tabular-nums']},
   dark:{color:C.onLime},
-  add:{backgroundColor:C.text,height:58,width:'100%',alignItems:'center',justifyContent:'center',borderRadius:R.lg},
-  inverse:{backgroundColor:C.onLime},
-  undo:{minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
-  caption:{fontSize:14,color:C.accent,fontFamily:DISP_MED},
+  add:{height:32,alignItems:'center',justifyContent:'center'},
+  minus:{height:58,borderRadius:18,backgroundColor:C.surface,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
   meta:{...gameStyles.meta,fontSize:12},
   pressed: { opacity: .65 },
   inactive: { opacity: .38 },
