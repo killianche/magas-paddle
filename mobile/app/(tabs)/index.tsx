@@ -1,8 +1,5 @@
 // Главная — витрина клуба на живых данных.
 //
-// Первый экран — только большая фотография клуба и две кнопки записи:
-// падел-корт и мини-футбольное поле. Заголовок «Выходи на корт» и приветствие
-// заказчик попросил убрать совсем.
 import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -19,8 +16,7 @@ import { useApi, useRefocus } from '../../src/useApi';
 import { useProfile, initials, isSignedIn, loadProfile } from '../../src/profile';
 import { loadGuest } from '../../src/guest';
 import { CLUB, loadClub, useClub } from '../../src/club';
-import { CoachFace } from '../../src/components/coach';
-import { IMG, HERO, HERO_LIGHT } from '../../src/images';
+import { IMG, HERO_LIGHT } from '../../src/images';
 import { Mark, IconChevron, IconBell, IconAccount, IconArrowRight } from '../../src/components/icons';
 import { bookingState, isUpcoming, StateIcon } from '../../src/components/bookingstate';
 import { ClubBlock } from '../../src/components/clubblock';
@@ -28,7 +24,7 @@ import { LookLine } from '../../src/components/courtlook';
 import { ResultsBanner, coverOf } from '../../src/components/results';
 import { TopScrim, useTopScrim } from '../../src/components/topscrim';
 import { HeroPhoto, useHeroMotion } from '../../src/components/herophoto';
-import { today, hh, plural, dayMonth, dateOfIso, hourOfIso } from '../../src/dates';
+import { addDays, today, hh, plural, dayMonth, dateOfIso, hourOfIso } from '../../src/dates';
 import { upcomingGrid } from '../../src/upcoming';
 
 /** Поверх фотографии текст всегда светлый — в любой теме оформления. */
@@ -122,28 +118,14 @@ export default function Home() {
   const Day = tomorrow ? 'Завтра' : 'Сегодня';
   const day = tomorrow ? 'завтра' : 'сегодня';
   // Первый экран — одна большая фотография, кнопки внизу неё
-  // Высота обложки прежняя — 80 % экрана заказчик счёл слишком вытянутой
-  const heroH = Math.max(460, Math.min(height * 0.7, 600));
+  const heroH = Math.max(440, Math.min(height * 0.72, 670));
   const tileW = Math.floor((width - S.xl * 2 - TILE_GAP) / 2);
   // Карточки поля и турнира крупные, почти квадратные: заказчик просил,
   // чтобы фотографию было видно
   const bigCardH = Math.round(Math.min(Math.min(width, 520) - S.xl * 2, 480) * 0.92);
-  // «Мини-футбольное поле» должно стоять в одну строку и на узком телефоне:
-  // на 360 pt при кегле 19 оно переносилось
-  // Кнопки стоят в ряд, на каждую — половина ширины: «Мини-футбольное»
-  // должно поместиться одним словом на строку и на узком телефоне
-  // Размер названия — от ширины кнопки: «МИНИ-ФУТБОЛЬНОЕ» должно уместиться
-  // в строку, иначе название ломается на три строки и кнопка вытягивается
-  // Замер Inter Bold по файлу шрифта: «МИНИ-ФУТБОЛЬНОЕ» в 10,82 раза шире
-  // кегля, трекинг −0,3 на букву; поля 13 + 13 и рамка. Запас 4 %.
-  const ctaW = (Math.min(width, 520) - S.xl * 2 - 10) / 2;
-  const ctaSize = Math.min(17, Math.max(10.5, Math.floor((ctaW - 28 + 4.5) / 11.25 * 2) / 2));
-  const narrow = width < 340;
-  // Фото первого экрана: своё из админки, иначе встроенное. В светлой теме —
-  // светлый кадр: тёмный снимок на белом фоне выглядит чужеродно.
   const hero = mode === 'light'
     ? (club.heroLightUrl ? { uri: mediaUrl(club.heroLightUrl) } : HERO_LIGHT)
-    : (club.heroUrl ? { uri: mediaUrl(club.heroUrl) } : HERO);
+    : (club.heroUrl ? { uri: mediaUrl(club.heroUrl) } : require('../../assets/img/arena.webp'));
 
   const courts = grid?.courts ?? [];
   const soonest = courts
@@ -166,14 +148,6 @@ export default function Home() {
   const pitchPrice = pitch?.hours.find(h => h.status === 'free')?.price
     ?? pitch?.hours.find(h => h.hour >= (grid?.morningUntil ?? 13))?.price ?? 0;
 
-  // «сегодня» вместо даты: так короче и понятнее
-  const mineDay = (() => {
-    const b = bookings.filter(isUpcoming)
-      .sort((a, x) => a.startsAt.localeCompare(x.startsAt))[0];
-    if (!b) return '';
-    const d = dateOfIso(b.startsAt);
-    return d === today() ? 'сегодня' : dayMonth(d);
-  })();
   // Клуб выключил турниры в админке — вкладки нет, и на главной о них молчим:
   // иначе ссылка «все турниры» вела на спрятанную вкладку
   const tourn = !club.showTournaments ? undefined
@@ -182,6 +156,9 @@ export default function Home() {
   // подтверждения» нельзя — внутри она значится как несостоявшаяся
   const mine = bookings.filter(isUpcoming)
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const mineDate = mine.length ? dateOfIso(mine[0].startsAt) : '';
+  const mineDay = !mineDate ? '' : mineDate === today() ? 'Сегодня'
+    : mineDate === addDays(today(), 1) ? 'Завтра' : dayMonth(mineDate);
   const mineState = mine.length > 0 ? bookingState(mine[0]) : null;
   const entered = tournaments.filter(t => t.entered);
 
@@ -232,60 +209,19 @@ export default function Home() {
           </Pressable>
         </Animated.View>
 
-        {/* Две кнопки одного вида в ряд: корт — залитая, поле — без цвета.
-            Одинаковой высоты: «Мини-футбольное поле» занимает две строки. */}
         <Animated.View style={[st.heroActions, motion.actionsStyle]}>
-          <Pressable onPress={() => go('/courts')} accessibilityRole="button"
-            accessibilityLabel={`Забронировать падел-корт. ${freeText}`}
-            style={({ pressed }) => [st.cta, st.ctaLime, pressed && { opacity: 0.9 }]}>
-            <View style={st.ctaTop}>
-              <Text style={[st.ctaEy, narrow && st.ctaEyNarrow, { color: C.onLime, opacity: 0.62 }]}
-                numberOfLines={1} allowFontScaling={false}>Забронировать</Text>
-              <IconArrowRight size={narrow ? 15 : 19} color={C.onLime} />
-            </View>
-            <Text style={[st.ctaT, { fontSize: ctaSize, lineHeight: ctaSize + 3, color: C.onLime }]}
-              allowFontScaling={false}>Падел-{'\n'}корт</Text>
+          <Pressable accessibilityRole="button" onPress={() => go('/schedule')}
+            style={({ pressed }) => [st.primary, pressed && { opacity: 0.8 }]}>
+            <Text style={st.primaryText}>Забронировать корт</Text>
+            <IconArrowRight size={20} color={C.onLime} />
           </Pressable>
-
-          {club.showFootball && (
-            <Pressable onPress={() => go('/football')} accessibilityRole="button"
-              accessibilityLabel="Забронировать мини-футбольное поле"
-              style={({ pressed }) => [st.cta, st.ctaGhost, pressed && { opacity: 0.85 }]}>
-              <View style={st.ctaTop}>
-                <Text style={[st.ctaEy, narrow && st.ctaEyNarrow, { color: 'rgba(245,248,242,.62)' }]}
-                  numberOfLines={1} allowFontScaling={false}>Забронировать</Text>
-                <IconArrowRight size={narrow ? 15 : 19} color={ON_PHOTO} />
-              </View>
-              <Text style={[st.ctaT, { fontSize: ctaSize, lineHeight: ctaSize + 3, color: ON_PHOTO }]}
-                allowFontScaling={false}>Мини-футбольное{'\n'}поле</Text>
-            </Pressable>
-          )}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {club.showFootball && <Secondary title="Мини-футбол" onPress={() => go('/football')} />}
+            {club.coachesOn && !!q.data?.coaches?.length &&
+              <Secondary title="С тренером" onPress={() => go('/coaches')} />}
+          </View>
         </Animated.View>
       </View>
-
-      {/* Тренировка с тренером — прямо под выбором площадки: это второй
-          способ попасть на корт, и искать его в глубине приложения незачем */}
-      {club.coachesOn && (q.data?.coaches ?? []).length > 0 && (
-        <Pressable onPress={() => go('/coaches')} accessibilityRole="button"
-          accessibilityLabel="Тренировка с тренером: выбрать тренера и время"
-          style={({ pressed }) => [st.coachBanner, pressed && { opacity: 0.9 }]}>
-          <View style={st.coachFaces}>
-            {(q.data?.coaches ?? []).slice(0, 3).map((c, i) => (
-              <View key={c.id} style={{ marginLeft: i ? -14 : 0, borderRadius: 24,
-                borderWidth: 2, borderColor: C.surface }}>
-                <CoachFace c={c} size={44} />
-              </View>
-            ))}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={st.coachT}>Тренировка с тренером</Text>
-            <Text style={st.coachS} numberOfLines={2}>
-              Выберите тренера и время — корт подберём сами
-            </Text>
-          </View>
-          <IconArrowRight size={18} color={C.accent} />
-        </Pressable>
-      )}
 
       {!!q.error && (
         <Pressable onPress={q.reload} accessibilityRole="button"
@@ -309,21 +245,19 @@ export default function Home() {
       {(mine.length > 0 || entered.length > 0) && (
         <Pressable onPress={() => go('/bookings')} accessibilityRole="button"
           style={({ pressed }) => [st.mine,
-            mineState && { borderLeftColor: mineState.key === 'pending' ? C.amber : C.lime },
             pressed && { opacity: 0.8 }]}>
           <View style={[st.mineIcon, mineState && { backgroundColor: mineState.bg }]}>
             {mineState && <StateIcon state={mineState} size={18} />}
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={st.mineEy}>{mine.length > 0 ? 'Ваша запись' : 'Турнир'}</Text>
             <Text style={st.mineT}>
               {mine.length > 0
-                ? `${mine[0].courtName} · ${hh(mine[0].hour)} – ${hh(mine[0].hour + mine[0].hours)}`
+                ? `${mineDay} в ${hh(mine[0].hour)}`
                 : 'Вы записаны на турнир'}
             </Text>
             <Text style={st.mineS}>
               {mineState
-                ? `${mineDay} · ${mineState.short}`
+                ? `${mine[0].courtName} · ${mineState.short}`
                     + (mine.length + entered.length > 1 ? ` · и ещё ${mine.length + entered.length - 1}` : '')
                 : 'смотреть в моих записях'}
             </Text>
@@ -459,12 +393,7 @@ export default function Home() {
 
 const st = sheet(() => ({
   root: { flex: 1, backgroundColor: C.ink },
-  coachBanner: { flexDirection: 'row', alignItems: 'center', gap: 14,
-    marginHorizontal: S.xl, marginTop: 18, padding: 14,
-    borderRadius: R.xl, borderWidth: 1, borderColor: C.accentBorder, backgroundColor: C.accentSoft },
-  coachFaces: { flexDirection: 'row' },
-  coachT: { fontFamily: DISP_MED, color: C.text, fontSize: 16 },
-  coachS: { fontFamily: BODY, color: C.dim, fontSize: 13, marginTop: 3, lineHeight: 18 },
+
 
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   // Для картинок мало одних краёв: без ширины и высоты React Native Web
@@ -485,34 +414,17 @@ const st = sheet(() => ({
     alignItems: 'center', justifyContent: 'center' },
   circleT: { fontFamily: DISP, color: ON_PHOTO, fontSize: 14, letterSpacing: -0.2 },
 
-  heroActions: { flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: S.xl,
-    paddingBottom: 20, gap: 10 },
-  // Кнопки записи: над крупной надписью — мелкое «Забронировать». Так длинное
-  // «Мини-футбольное поле» помещается в одну строку и на узком телефоне.
-  // Кнопка в половину ширины, компактная: сверху «Забронировать» и стрелка,
-  // под ними крупное название
-  cta: { flex: 1, paddingTop: 11, paddingBottom: 11, paddingHorizontal: 13, borderWidth: 1,
-    borderRadius: R.lg },
-  ctaTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  ctaLime: { backgroundColor: C.lime, borderColor: C.lime },
-  // Вторая кнопка — тёмное стекло с тонкой светлой рамкой
-  ctaGhost: { backgroundColor: 'rgba(8,14,26,0.58)', borderColor: 'rgba(255,255,255,0.34)' },
-  // «Забронировать» — спокойным Medium, светлее названия
-  ctaEy: { fontFamily: MEDIUM, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase',
-    flexShrink: 1 },
-  ctaEyNarrow: { fontSize: 8.5, letterSpacing: 0.5 },
-  // Название — Bold, не сверхжирный Black: так в референсе
-  ctaT: { fontFamily: BOLD, fontSize: 17, lineHeight: 20, letterSpacing: -0.3,
-    textTransform: 'uppercase', marginTop: 6 },
-
-  mine: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: S.xl,
-    marginTop: 16, padding: 16, backgroundColor: C.surface,
-    borderWidth: 1, borderColor: C.line, borderLeftWidth: 4, borderLeftColor: C.lime,
-    borderRadius: R.xl },
-  // Цвет полосы и значка берётся из состояния записи
-  mineIcon: { width: 36, height: 36, borderRadius: R.md, backgroundColor: C.lime,
+  heroActions: { paddingHorizontal: S.xl, paddingBottom: 20, gap: 14 },
+  primary: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'center',
+    minHeight: 56, borderRadius: 16, backgroundColor: C.lime },
+  primaryText: { fontFamily: BOLD, fontSize: 17, color: C.onLime, letterSpacing: -0.4 },
+  secondary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    minHeight: 50, gap: 6, borderRadius: 15, backgroundColor: 'rgba(9,23,16,.85)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,.3)' },
+  secondaryText: { fontFamily: BOLD, fontSize: 15, color: ON_PHOTO, letterSpacing: -0.4, flexShrink: 1 },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: 16, marginHorizontal: S.xl, marginTop: 24 },
+  mineIcon: { width: 52, height: 54, borderRadius: 16, backgroundColor: C.surface2,
     alignItems: 'center', justifyContent: 'center' },
-  mineEy: { ...EYEBROW, color: C.accent, fontSize: 10.5, letterSpacing: 1.4 },
   mineT: { color: C.text, fontFamily: DISP, fontSize: 17, letterSpacing: -0.4, marginTop: 4 },
   mineS: { fontFamily: BODY, color: C.dim2, fontSize: 12.5, marginTop: 3 },
 
@@ -563,3 +475,11 @@ const st = sheet(() => ({
   tournN: { ...TITLE.card, color: ON_PHOTO, textTransform: 'uppercase' },
   tournS: { fontFamily: BODY, color: '#CBD5C2', fontSize: 13, marginTop: 3, fontWeight: '600' },
 }));
+
+function Secondary({ title, onPress }: { title: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" onPress={onPress}
+    style={({ pressed }) => [st.secondary, pressed && { opacity: 0.8 }]}>
+    <Text style={st.secondaryText} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
+    <View style={{ transform: [{ rotate: '-45deg' }] }}><IconArrowRight size={17} color={ON_PHOTO} /></View>
+  </Pressable>;
+}

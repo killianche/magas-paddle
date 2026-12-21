@@ -65,7 +65,7 @@ export default function RootLayout() {
           fullScreenGestureEnabled: true,
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Magas Padel' }} />
-        <Stack.Screen name="schedule" options={{ title: 'Выберите время' }} />
+        <Stack.Screen name="schedule" options={{ title: 'Падел' }} />
         <Stack.Screen name="courts" options={{ title: 'Бронирование' }} />
         <Stack.Screen name="court" options={{ title: 'Корт' }} />
         <Stack.Screen name="account" options={{ title: 'Аккаунт' }} />

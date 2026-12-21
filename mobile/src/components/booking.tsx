@@ -221,7 +221,7 @@ export function useBooking({ date, hours, sel, court, onTaken, picked0 }: {
   const goodsSum = useMemo(() => goodsList.reduce(
     (acc, g) => acc + g.price * (picked.get(g.id) ?? 0), 0), [goodsList, picked]);
   const path = usePathname();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; review?: string }>();
   // Что человек уже выбрал — чтобы вернуть это после входа
   const restore = { date, hours, sel, picked };
 
@@ -310,6 +310,7 @@ export function useBooking({ date, hours, sel, court, onTaken, picked0 }: {
    *  и ровно в этом месте бросали. */
   const backHere = () => {
     const q = new URLSearchParams();
+    if (params.review === '1') q.set('review', '1');
     if (params.id) q.set('id', String(params.id));
     q.set('d', restore.date);
     q.set('hrs', String(restore.hours));

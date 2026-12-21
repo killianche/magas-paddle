@@ -6,7 +6,7 @@
 // от свежих к старым. Раньше сервер отдавал всё по возрастанию времени,
 // и сверху оказывались давние записи.
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, View, Pressable, RefreshControl } from 'react-native';
+import { ImageBackground, useWindowDimensions, ScrollView, Text, View, Pressable, RefreshControl } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { C, R, S, HIT, DISP, DISP_MED, TITLE, EYEBROW, BODY, TAB_SPACE, sheet, useTheme } from '../../src/theme';
@@ -14,9 +14,9 @@ import { api, rub, type ApiBooking, type ApiTournament } from '../../src/api';
 import { useApi, useRefocus } from '../../src/useApi';
 import { useProfile } from '../../src/profile';
 import { Loading, Failed } from '../../src/components/status';
-import { IconRacket, IconChevron } from '../../src/components/icons';
-import { bookingState, entryState, holdLeft, type BookingState } from '../../src/components/bookingstate';
-import { hh, dayMonth, weekdayShort, dateOfIso, hourOfIso, plural } from '../../src/dates';
+import { IconRacket, IconChevron, IconArrowRight } from '../../src/components/icons';
+import { bookingState, StateIcon, entryState, holdLeft, type BookingState } from '../../src/components/bookingstate';
+import { today, addDays, hh, dayMonth, weekdayShort, dateOfIso, hourOfIso, plural } from '../../src/dates';
 
 /** Сколько платить: корт и тренер со скидкой плюс строки счёта — как считает клуб. */
 export const dueOf = (b: ApiBooking) =>
@@ -31,6 +31,7 @@ export default function Bookings() {
   const { profile, ready, signedIn } = useProfile();
   const phone = signedIn ? (profile?.phone ?? '') : '';
   const [allPast, setAllPast] = useState(false);
+  const [history, setHistory] = useState(false);
 
   const q = useApi(async () => {
     if (!phone) return { bookings: [] as ApiBooking[], tournaments: [] as ApiTournament[] };
@@ -65,7 +66,10 @@ export default function Bookings() {
   if (!rows.length) return <Empty />;
 
   const now = Date.now();
-  const soon = rows.filter(r => r.at >= now).sort((a, b) => a.at - b.at);
+  const start = (r: Row) => Date.parse(r.kind === 'booking' ? r.b.startsAt : r.t.startsAt);
+  const soon = rows.filter(r => r.at >= now).sort((a, b) => start(a) - start(b));
+  const feature = soon.find(r => r.st.key === 'confirmed' || r.st.key === 'pending');
+  const rest = soon.filter(r => r !== feature);
   const past = rows.filter(r => r.at < now).sort((a, b) => b.at - a.at);
   const pastShown = allPast ? past : past.slice(0, 5);
 
@@ -74,10 +78,14 @@ export default function Bookings() {
       contentContainerStyle={{ paddingBottom: TAB_SPACE, paddingTop: 6 }}
       refreshControl={<RefreshControl refreshing={q.pulling} onRefresh={q.pull} tintColor={C.dim} />}>
 
-      {soon.length > 0 && <Text style={s.sec}>Ближайшие</Text>}
-      {soon.map(r => <RowCard key={r.kind + (r.kind === 'booking' ? r.b.id : r.t.id)} row={r} />)}
-
-      {past.length > 0 && <Text style={s.sec}>Прошедшие</Text>}
+      {feature && <RowCard row={feature} featured />}
+      {rest.map(r => <RowCard key={r.kind + (r.kind === 'booking' ? r.b.id : r.t.id)} row={r} />)}
+      {past.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: history || !soon.length }}
+        disabled={!soon.length} style={s.history} onPress={() => setHistory(!history)}>
+        <Text style={s.section}>История</Text>
+        {!!soon.length && <View style={{ transform: [{ rotate: history ? '90deg' : '0deg' }] }}><IconChevron /></View>}
+      </Pressable>}
+      {(history || !soon.length) && <>
       {pastShown.map(r => <RowCard key={r.kind + (r.kind === 'booking' ? r.b.id : r.t.id)} row={r} past />)}
 
       {past.length > pastShown.length && (
@@ -86,13 +94,15 @@ export default function Bookings() {
           <Text style={s.moreT}>Показать ещё {past.length - pastShown.length}</Text>
         </Pressable>
       )}
+      </>}
     </ScrollView>
   );
 }
 
 /** Строка списка: всё главное помещается в три строки текста. */
-function RowCard({ row, past }: { row: Row; past?: boolean }) {
+function RowCard({ row, past, featured }: { row: Row; past?: boolean; featured?: boolean }) {
   const st = row.st;
+  const { width } = useWindowDimensions();
   const date = row.kind === 'booking' ? dateOfIso(row.b.startsAt) : dateOfIso(row.t.startsAt);
   const open = () => {
     Haptics.selectionAsync();
@@ -109,6 +119,34 @@ function RowCard({ row, past }: { row: Row; past?: boolean }) {
   const money = row.kind === 'booking' ? rub(dueOf(row.b)) : rub(row.t.fee);
   const hint = row.kind === 'booking' ? bookingHint(row.b) : null;
 
+  if (featured) {
+    const at = row.kind === 'booking' ? row.b.hour : hourOfIso(row.t.startsAt);
+    const when = date === today() ? 'Сегодня' : date === addDays(today(), 1) ? 'Завтра' : dayMonth(date);
+    return (
+      <Pressable accessibilityRole="button" onPress={open}
+        accessibilityLabel={`${title}, ${dayMonth(date)}, ${time}, ${st.label}, ${money}. Детали записи`}
+        style={({ pressed }) => [s.feature, pressed && { opacity: 0.85 }]}>
+        <ImageBackground source={require('../../assets/img/booking-ball.webp')} style={[s.photo, { height: Math.min(250, Math.round((width - 40) * 0.59)) }]}>
+          <View style={[s.badge, { backgroundColor: st.bg }]}>
+            <StateIcon state={st} size={16} />
+            <Text style={[s.state, { color: st.fg }]}>{st.key === 'confirmed' ? 'Подтверждено' : st.short}</Text>
+          </View>
+        </ImageBackground>
+        <View style={s.info}>
+          <Text style={s.section}>{when}</Text>
+          <Text style={s.clock}>{hh(at)}</Text>
+          <View style={s.summary}>
+            <Text style={[s.section, { flex: 1 }]}>{title}{row.kind === 'booking' ? ` · ${row.b.hours} ${plural(row.b.hours, 'час', 'часа', 'часов')}` : ''}</Text>
+            <Text style={s.cost}>{money}</Text>
+          </View>
+          {row.kind === 'booking' && (row.b.coachName || row.b.family) && <Text style={s.cost}>
+            {[row.b.coachName && row.b.courtName, row.b.family && 'Семейный'].filter(Boolean).join(' · ')}</Text>}
+          {hint && <Text style={[s.cost, hint.warn && { color: C.amber }]}>{hint.text}</Text>}
+          <View style={s.details}><Text style={s.detailsText}>Детали записи</Text><IconArrowRight color={C.onLime} /></View>
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Pressable onPress={open} accessibilityRole="button"
       accessibilityLabel={`${title}, ${dayMonth(date)}, ${time}, ${st.label}`}
@@ -180,7 +218,7 @@ function Empty() {
       <View style={s.emptyIcon}><IconRacket size={30} color={C.accent} /></View>
       <Text style={s.emptyT}>Записей пока нет</Text>
       <Text style={s.emptyS}>Запишитесь на корт — запись появится здесь.</Text>
-      <Pressable onPress={() => router.push('/courts')} accessibilityRole="button"
+      <Pressable onPress={() => router.push('/schedule')} accessibilityRole="button"
         style={({ pressed }) => [s.emptyBtn, pressed && { opacity: 0.85 }]}>
         <Text style={s.emptyBtnT}>Забронировать корт</Text>
       </Pressable>
@@ -189,6 +227,20 @@ function Empty() {
 }
 
 const s = sheet(() => ({
+  feature: { backgroundColor: C.surface, overflow: 'hidden', marginHorizontal: 20, marginTop: 12, borderRadius: 24 },
+  photo: { width: '100%', overflow: 'hidden', alignItems: 'flex-start', padding: 18 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 18 },
+  state: { fontFamily: DISP_MED, fontSize: 13 },
+  info: { padding: 20, gap: 13, backgroundColor: C.surface },
+  section: { fontFamily: DISP_MED, color: C.text, fontSize: 18, letterSpacing: -0.5 },
+  clock: { fontFamily: DISP, color: C.text, fontSize: 56, letterSpacing: -3.5 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cost: { fontFamily: DISP_MED, color: C.dim, fontSize: 15 },
+  details: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 54,
+    borderRadius: 15, gap: 12, marginTop: 6, backgroundColor: C.lime },
+  detailsText: { fontFamily: DISP_MED, fontSize: 17, color: C.onLime },
+  history: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginHorizontal: 21, marginTop: 25, paddingVertical: 23, borderTopWidth: 1, borderColor: C.line },
   sec: { ...EYEBROW, color: C.dim2, marginHorizontal: S.xl, marginTop: 16, marginBottom: 8 },
 
   row: { flexDirection: 'row', alignItems: 'center', gap: 12,

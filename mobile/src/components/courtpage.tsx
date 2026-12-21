@@ -35,7 +35,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   // Что человек выбрал до ухода на вход: экран возвращает его обратно
   // с тем же днём, часом, длительностью и корзиной — иначе после регистрации
   // всё приходилось выбирать заново
-  const back = useLocalSearchParams<{ d?: string; h?: string; hrs?: string; it?: string }>();
+  const back = useLocalSearchParams<{ d?: string; h?: string; hrs?: string; review?: string; it?: string }>();
   const [date, setDate] = useState(() => (back.d && /^\d{4}-\d{2}-\d{2}$/.test(String(back.d))
     ? String(back.d) : today()));
   const [hours, setHours] = useState(() => {
@@ -60,7 +60,8 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   const info = useApi(() => api.courts(), [], 'courts.photos');
   // Тот же запрос, что внутри GoodsPick: общий кэш, второй раз не ходит
   const hasGoods = ((useApi(() => api.goods(), [], 'goods').data) ?? []).length > 0;
-  const q = useApi(() => api.grid(date), [date], `grid.${date}`);
+  const review = back.review === '1' && !football;
+  const q = useApi(() => api.grid(date), [date], review ? undefined : `grid.${date}`);
   const grid = q.data;
   const row = grid?.courts.find(c => football ? c.isFootball : c.courtId === courtId) ?? null;
   const about = info.data?.find(c => c.id === row?.courtId);
@@ -68,7 +69,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   const booking = useBooking({ date, hours, sel, court: sel ? row : null,
     onTaken: () => { setSel(null); q.refresh() }, picked0 });
 
-  const title = row?.name ?? (football ? 'Мини-футбольное поле' : 'Корт');
+  const title = review ? 'Заявка' : row?.name ?? (football ? 'Мини-футбольное поле' : 'Корт');
 
   // Сняли выбор часа или сменили день — тренер снимается вместе с ним.
   // Иначе галочка «Играть с тренером» сбрасывалась, а тренер оставался
@@ -90,7 +91,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   // сегодня, не перебрасываем его обратно.
   const advanced = useRef(false);
   useEffect(() => {
-    if (advanced.current || !row || date !== today()) return;
+    if (review || advanced.current || !row || date !== today()) return;
     advanced.current = true;
     // …или клуб сегодня не работает по расписанию
     if (grid?.dayOff || (!row.closed && row.hours.length > 0 && row.hours.every(h => h.status === 'past'))) {
@@ -106,8 +107,11 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   useEffect(() => {
     if (!sel || !row || row.courtId !== sel.courtId) return;
     const h = row.hours.find(x => x.hour === sel.hour);
-    if (!h || !canStart(h, hours)) setSel(null);
-  }, [row, sel, hours]);
+    if (!h || !canStart(h, hours) || row.closed || grid?.dayOff || hours > (grid?.maxHours ?? 0)) {
+      setSel(null);
+      booking.setProblem('Это время уже недоступно. Выберите другое.');
+    }
+  }, [grid, row, sel, hours]);
 
   const pickDate = (d: string) => {
     Haptics.selectionAsync();
@@ -148,7 +152,9 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
 
         {/* Большая фотография — корты выбирают глазами. Листается пальцем. */}
         <Gallery photos={photosOf(about, row.courtId)}
-          height={Math.round(Math.min(width, 520) * 0.72)} />
+          height={Math.round(Math.min(width, 520) * (review && sel ? 0.42 : 0.72))} />
+
+        {(!review || !sel) && <>
 
         <View style={s.head}>
           <Eyebrow>{row.isFootball ? 'Поле целиком' : 'Падел-корт'}</Eyebrow>
@@ -174,6 +180,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
             dayOff={grid.dayOff} />
         </Card>
 
+        </>}
         {/* Тренер — сразу под выбранным временем: решение о тренере человек
             принимает здесь же, а не в нижней панели (заказчик, 04.10.2026) */}
         {sel && club.coachesOn && !row.isFootball && (
