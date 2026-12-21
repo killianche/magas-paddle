@@ -1,6 +1,6 @@
-import type { ApiGrid } from './api';
+import type { ApiGrid, CourtColor } from './api';
 
-export type Choice = { id: string; name: string; price: number };
+export type Choice = { id: string; name: string; price: number; color?: CourtColor | null; tags?: string[] };
 
 // Один и тот же корт должен быть свободен на протяжении всей игры.
 export function quickSlots(grid: ApiGrid, length: number, first = 0) {
@@ -20,7 +20,7 @@ export function quickSlots(grid: ApiGrid, length: number, first = 0) {
       }
       if (offset !== length) continue;
       const choices = slots.get(start.hour) ?? [];
-      choices.push({ id: court.courtId, name: court.name, price });
+      choices.push({ id: court.courtId, name: court.name, color: court.color, tags: court.tags, price });
       slots.set(start.hour, choices);
     }
   }

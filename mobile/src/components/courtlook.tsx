@@ -1,21 +1,9 @@
-// Цвет покрытия и особенности корта — ярлыки, которые клуб задаёт в админке.
-//
-// Пока клуб их не заполнил, ничего не рисуется: какой корт синий, а какой
-// ультраширокий, знает только клуб, выдумывать это нельзя.
-import { StyleSheet, Text, View } from 'react-native';
+import { useId } from 'react';
+import { Text, View } from 'react-native';
+export { isSingle, isWide } from '../courtStyle';
 import Svg, { Rect, Line, Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 import { C, BODY, EYEBROW, sheet, R } from '../theme';
 import type { CourtColor } from '../api';
-
-/** Клуб отметил корт одиночным. */
-export const isSingle = (tags?: string[]) =>
-  (tags ?? []).some(t => t.toLowerCase().startsWith('одиноч'));
-
-/** Клуб отметил корт широким. Ярлык пишет сам клуб в админке: сейчас там
- *  «Ультрапанорамный», раньше ждали «Ультраширокий» — поэтому корт рисовался
- *  обычным. Смотрим на начало «ультра», чтобы не зависеть от окончания. */
-export const isWide = (tags?: string[]) =>
-  (tags ?? []).some(t => t.toLowerCase().startsWith('ультра'));
 
 /** Корт сверху, как на плане: покрытие цветом корта, белая разметка, сетка.
  *  Парный корт 20×10 м и одиночный 20×6 м — по правилам FIP, линии подачи
@@ -26,6 +14,7 @@ export const isWide = (tags?: string[]) =>
 export function CourtPlan({ width, color, single, wide, dim }: {
   width: number; color?: CourtColor | null; single?: boolean; wide?: boolean; dim?: boolean;
 }) {
+  const sheen = 'court' + useId().replace(/[^a-z0-9]/gi, '');
   const pad = 6;
   const k = (width - pad * 2) / 20;                       // точек на метр
   const H = Math.round(13 * k + pad * 2);
@@ -37,7 +26,7 @@ export function CourtPlan({ width, color, single, wide, dim }: {
   return (
     <Svg width={width} height={H} opacity={dim ? 0.4 : 1}>
       <Defs>
-        <SvgGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+        <SvgGradient id={sheen} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.16" />
           <Stop offset="1" stopColor="#000000" stopOpacity="0.14" />
         </SvgGradient>
@@ -45,7 +34,11 @@ export function CourtPlan({ width, color, single, wide, dim }: {
       <Rect x={x0 - 2} y={y0 - 2} width={w + 4} height={h + 4} rx={4}
         fill="none" stroke="rgba(120,135,125,0.55)" strokeWidth={1.5} />
       <Rect x={x0} y={y0} width={w} height={h} rx={2.5} fill={fill} />
-      <Rect x={x0} y={y0} width={w} height={h} rx={2.5} fill="url(#sheen)" />
+      {[1, 3, 5, 7].map(i => (
+        <Rect key={i} x={x0 + i * w / 8} y={y0} width={w / 8} height={h}
+          fill="#FFFFFF" fillOpacity={0.055} />
+      ))}
+      <Rect x={x0} y={y0} width={w} height={h} rx={2.5} fill={`url(#${sheen})`} />
       <Line x1={x0 + svc} y1={y0} x2={x0 + svc} y2={y0 + h} stroke={line} strokeWidth={1.2} />
       <Line x1={x0 + w - svc} y1={y0} x2={x0 + w - svc} y2={y0 + h} stroke={line} strokeWidth={1.2} />
       <Line x1={x0 + svc} y1={mid} x2={x0 + w - svc} y2={mid} stroke={line} strokeWidth={1.2} />

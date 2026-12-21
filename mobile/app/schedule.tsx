@@ -9,12 +9,14 @@ import { Loading, Failed } from '../src/components/status';
 import { IconCalendar, IconCheck, IconArrowRight } from '../src/components/icons';
 import { addDays, today, dayMonth, hh, nowHour } from '../src/dates';
 import { DateStrip } from '../src/components/booking';
-import { quickSlots } from '../src/quickSlots';
+import { CourtPlan, isSingle, isWide } from '../src/components/courtlook';
+import { quickSlots, type Choice } from '../src/quickSlots';
 
 export default function Schedule() {
   useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
+  const [cardWidth, setCardWidth] = useState(145);
   const [date, setDate] = useState(today);
   const [calendar, setCalendar] = useState(false);
   const [duration, setDuration] = useState(1);
@@ -28,7 +30,8 @@ export default function Schedule() {
   const slots = grid ? quickSlots(grid, hours, day === date ? nowHour() + 1 : 0) : new Map<number, never[]>();
   const times = [...slots.keys()].sort((a,b) => a-b);
   const choices = hour == null ? [] : slots.get(hour) ?? [];
-  const selected = choices.find(c => c.id === court);
+  const selectedIndex = choices.findIndex(c => c.id === court);
+  const selected = choices[selectedIndex];
   const reset = () => { setHour(null); setCourt('') };
   const pickDate = (d: string) => { setDate(d); reset(); setCalendar(false) };
   useFocusEffect(useCallback(() => {
@@ -64,7 +67,7 @@ export default function Schedule() {
                   <Text style={[s.minor, n === hours && { color: C.text }]}>{n} {grid.maxHours > 3 ? 'ч' : n === 1 ? 'час' : 'часа'}</Text>
                 </Pressable>)}
             </View>
-            <View style={s.heading}><Text style={s.title}>Время</Text><Text style={s.minor}>{dayMonth(date)}</Text></View>
+            <Text style={s.day}>{dayMonth(date)}</Text>
             {!times.length && <Text style={s.note}>{grid.dayOff ? 'Клуб закрыт в этот день.' : 'На эту длительность свободного времени нет.'} Выберите другую дату.</Text>}
             <View style={s.grid}>
               {times.map(h => <Pick key={h} label={hh(h)} on={hour === h} tile press={() => {
@@ -75,21 +78,25 @@ export default function Schedule() {
             </View>
             {hour !== null && !selected && !!court && <Text style={s.note}>Этот корт уже недоступен. Измените выбор.</Text>}
             {hour !== null && choices.length > 0 && <>
-              <View onLayout={() => scroll.current?.scrollToEnd({ animated: true })} style={s.heading}><Text style={s.title}>Корт</Text></View>
-              <View style={s.grid}>
-                {choices.map(c => <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name}
-                  accessibilityState={{ selected: c.id === court }} onPress={() => setCourt(c.id)}
-                  style={[s.court, c.id === court && { borderColor: C.accent }]}>
-                  {c.id === court && <IconCheck color={C.accent} />}
-                  <Text style={[s.text, { flexShrink: 1 }, c.id === court && { color: C.accent }]}>
-                    {c.name.replace(/^Корт\s+(\d+)$/i, '№ $1')}
-                  </Text>
-                </Pressable>)}
+              <View key={hour} style={s.heading}
+                onLayout={e => scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 110), animated: true })}>
+                <Text style={s.title}>Корт</Text>
+                <Text style={s.minor}>{hh(hour)} – {hh(hour + hours)}</Text>
+              </View>
+              <View style={s.grid} onLayout={e => setCardWidth(Math.floor((e.nativeEvent.layout.width - 10) / 2))}>
+                {choices.map(c => <CourtCard key={c.id} choice={c} width={cardWidth}
+                  selected={c.id === court} onPress={() => setCourt(c.id)} />)}
               </View>
             </>}
           </>}
       </ScrollView>
-      {!blocked && selected && <View style={{ paddingHorizontal: 21, paddingBottom: insets.bottom + 12 }}>
+      {!blocked && selected && <View style={{ paddingHorizontal: 21, paddingBottom: insets.bottom + 12 }}
+        onLayout={() => {
+          // При появлении кнопки нижний ряд иначе частично уходит за край.
+          if (Math.floor(selectedIndex / 2) === Math.floor((choices.length - 1) / 2)) {
+            scroll.current?.scrollToEnd({ animated: true });
+          }
+        }}>
         <Pressable accessibilityRole="button" style={s.action}
           onPress={() => router.push({ pathname: '/court', params: {
             id: selected.id, d: date, h: String(hour), hrs: String(hours), review: '1',
@@ -99,6 +106,28 @@ export default function Schedule() {
         </Pressable>
       </View>}
     </View>
+  );
+}
+
+function CourtCard({ choice, width, selected, onPress }: {
+  choice: Choice; width: number; selected: boolean; onPress: () => void;
+}) {
+  const { name, color, tags } = choice;
+  const single = isSingle(tags);
+  const wide = isWide(tags);
+  const format = single ? 'Одиночный · 1×1' : wide ? 'Ультраширокий' : 'Стандартный';
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }}
+      accessibilityLabel={[name, color?.name, single ? 'Одиночный, один на один' : format].filter(Boolean).join(', ')}
+      onPress={onPress} style={({ pressed }) => [s.court, { width },
+        selected && { borderColor: C.accent }, pressed && { opacity: 0.82 }]}>
+      <View style={s.caption}>
+        <Text style={s.name}>{name}</Text>
+        {selected && <View style={s.tick}><IconCheck size={13} color={C.onLime} /></View>}
+      </View>
+      <CourtPlan width={width - 14} color={color} single={single} wide={wide} />
+      <Text style={[s.format, width < 151 && { fontSize: 12 }]}>{format}</Text>
+    </Pressable>
   );
 }
 
@@ -124,8 +153,16 @@ const s = sheet(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pick: { flex: 1, borderRadius: 16, minHeight: 52, backgroundColor: C.surface2, justifyContent: 'center', alignItems: 'center' },
   tile: { flexBasis: '30.6%', flexGrow: 0, minHeight: 59 },
-  court: { flexGrow: 1, flexBasis: '46%', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center',
-    minHeight: 55, padding: 8, borderRadius: 17, backgroundColor: C.surface2, borderWidth: 1.5, borderColor: 'transparent' },
+  day: { color: C.dim, fontFamily: DISP_MED, fontSize: 14, marginTop: 20, marginBottom: 12 },
+  court: { alignItems: 'center', paddingVertical: 12, borderRadius: 19, backgroundColor: C.surface,
+    borderWidth: 2, borderColor: C.line },
+  caption: { alignSelf: 'stretch', paddingHorizontal: 11, flexDirection: 'row',
+    justifyContent: 'space-between', gap: 4, minHeight: 24, alignItems: 'center' },
+  name: { fontFamily: BOLD, color: C.text, fontSize: 17, flexShrink: 1, letterSpacing: -0.4 },
+  tick: { backgroundColor: C.lime, width: 22, height: 22, borderRadius: 11,
+    justifyContent: 'center', alignItems: 'center' },
+  format: { alignSelf: 'flex-start', paddingHorizontal: 10, color: C.dim,
+    fontFamily: DISP_MED, fontSize: 13, letterSpacing: -0.25 },
   text: { fontFamily: BOLD, fontSize: 16, color: C.text, letterSpacing: -0.45 },
   active: { backgroundColor: C.lime },
   action: { minHeight: 59, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

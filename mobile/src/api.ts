@@ -1,5 +1,6 @@
 // Связь с сервером. Один слой на всё приложение: экраны не знают про сеть,
 // они просят данные и получают либо результат, либо понятную ошибку.
+import { withCourtStyle } from './courtStyle';
 import Constants from 'expo-constants';
 
 const BASE = (Constants.expoConfig?.extra as any)?.apiUrl
@@ -243,10 +244,13 @@ export type Alternatives = {
 /* ── Запросы ───────────────────────────────────────────────────────────── */
 
 export const api = {
-  courts: () => call<ApiCourt[]>('/courts'),
+  courts: async () => (await call<ApiCourt[]>('/courts')).map(withCourtStyle),
   prices: () => call<ApiPrices>('/prices'),
 
-  grid: (date: string) => call<ApiGrid>(`/availability?date=${encodeURIComponent(date)}`),
+  grid: async (date: string) => {
+    const grid = await call<ApiGrid>(`/availability?date=${encodeURIComponent(date)}`);
+    return { ...grid, courts: grid.courts.map(withCourtStyle) };
+  },
 
   /** Ящик уведомлений человека. */
   notifications: (phone: string) =>
