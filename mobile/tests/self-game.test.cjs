@@ -103,3 +103,34 @@ test('Таймер хранится в игре, останавливается 
   assert.equal(nextRound(game).timer, undefined);
   assert.equal(changeRules(game, { ...game.rules, timerMinutes: 0 }).timer, undefined);
 });
+
+const { isMatchPoint, undoPoint } = require('../src/selfgame/model.ts');
+test('Матчбол, сохранение и отмена последнего очка на каждом корте', () => {
+  let g = start('americano', 8, {rounds: 1});
+  const [x,y] = currentRoundMatches(g);
+  g=tap(tap(g,x,'a',10),x,'b',10);
+  assert.equal(isMatchPoint(g,g.matches[0]),false);
+  g=tap(g,x,'a',1);
+  assert.equal(isMatchPoint(g,g.matches[0]),true);
+  g=tap(tap(g,x,'a',1),y,'b',11);
+  assert.equal(g.status,'done');
+  g=undoPoint(JSON.parse(JSON.stringify(g)),x.id);
+  assert.equal(g.status,'live');
+  assert.equal(g.matches[0].scoreA,11);
+  assert.equal(g.matches[1].scoreB,11);
+  g=undoPoint(undoPoint(g,x.id),x.id);
+  assert.deepEqual([g.matches[0].scoreA,g.matches[0].scoreB],[10,9]);
+});
+test('Общая сумма и старые матчи без журнала нажатий', () => {
+  let g=start('americano',4,{scoring:'total',points:4});
+  const m=g.matches[0];
+  g=tap(g,m,'b',3);
+  assert.equal(isMatchPoint(g,g.matches[0]),true);
+  delete g.matches[0].rally;
+  assert.equal(undoPoint(g,m.id),g);
+  g=adjustScore(g,m.id,'b',-1);
+  assert.equal(g.matches[0].scoreB,2);
+  g=tap(g,m,'a',2);
+  const next=nextRound(g);
+  assert.equal(undoPoint(next,m.id),next);
+});

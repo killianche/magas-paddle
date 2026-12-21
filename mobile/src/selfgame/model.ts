@@ -17,6 +17,8 @@ export interface Match {
   scoreB: number | null;
   done: boolean;
   scoreRules?: GameRules;
+  /** Порядок очков с момента обновления. Старые очки исправляются вручную. */
+  rally?: string;
 }
 
 export interface Game {
@@ -324,6 +326,19 @@ export function matchRules(game: Game, match: Match): GameRules {
   return match.scoreRules ?? rulesFor(game);
 }
 
+export function undoPoint(game: Game, id: string): Game {
+  const side = game.matches.find(m => m.id === id)?.rally?.slice(-1);
+  return side === 'a' || side === 'b' ? adjustScore(game, id, side, -1) : game;
+}
+
+export function isMatchPoint(game: Game, match: Match): boolean {
+  if (match.done || !match.a || !match.b) return false;
+  const rules = matchRules(game, match);
+  const a = match.scoreA ?? 0, b = match.scoreB ?? 0;
+  if (game.format === 'americano' && rules.scoring === 'total') return a + b + 1 === rules.points;
+  return Math.max(a,b) + 1 >= rules.points && (!rules.winByTwo || a !== b);
+}
+
 export function adjustScore(game: Game, matchId: string, side: 'a' | 'b', delta: 1 | -1): Game {
   if (!canEditRound(game)) return game;
   const match = game.matches.find(item => item.id === matchId);
@@ -341,11 +356,14 @@ export function adjustScore(game: Game, matchId: string, side: 'a' | 'b', delta:
   const done = fixedTotal ? scoreA + scoreB === scoreRules.points
     : Math.max(scoreA, scoreB) >= scoreRules.points &&
       Math.abs(scoreA - scoreB) >= (scoreRules.winByTwo ? 2 : 1);
+  const history = match.rally ?? '';
+  const index = history.lastIndexOf(side);
+  const rally = delta > 0 ? history + side : index < 0 ? history : history.slice(0,index) + history.slice(index + 1);
   const scored: Game = {
     ...game,
     status: 'live',
     matches: game.matches.map(item => item === match
-      ? { ...item, scoreA, scoreB, done, scoreRules: scoreA || scoreB ? scoreRules : undefined }
+      ? { ...item, scoreA, scoreB, done, rally, scoreRules: scoreA || scoreB ? scoreRules : undefined }
       : item),
   };
   const updateBracket = game.format === 'playoff' && (match.done || done);

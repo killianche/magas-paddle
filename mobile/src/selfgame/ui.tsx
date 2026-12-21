@@ -1,18 +1,8 @@
-import { Image, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { HERO } from '../images';
+import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { BODY, C, DISP, DISP_MED, HIT, R, S, TITLE, sheet } from '../theme';
 import { IconCheck, IconChevron, IconGrid, IconTrophy, IconUsers } from '../components/icons';
 import type { Format } from './model';
 
-export function GameHero({ title, subtitle }: { title: string; subtitle: string }) {
-  return <View style={s.hero}>
-    <Image source={HERO} style={s.photo} resizeMode="cover" accessible={false} />
-    <LinearGradient colors={['rgba(2,7,5,.18)', 'rgba(2,7,5,.95)']} style={s.photo} />
-    <Text accessibilityRole="header" style={s.heroTitle}>{title}</Text>
-    <Text style={s.heroText}>{subtitle}</Text>
-  </View>;
-}
 
 export function FormatIcon({ format, color = C.accent }: { format: Format; color?: string }) {
   const Icon = format === 'americano' ? IconUsers : format === 'playoff' ? IconTrophy : IconGrid;
@@ -52,7 +42,7 @@ export function Segmented<T extends string>({ items, value, onChange }: {
     {items.map(({ id, label }) => (
       <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: id === value }}
         onPress={() => onChange(id)} style={[s.tab, wrap && s.wrappedTab, id === value && s.tabOn]}>
-        <Text style={[s.tabText, id === value && { color: C.accent }]}>{label}</Text>
+        <Text style={[s.tabText, id === value && { color: C.onLime }]}>{label}</Text>
       </Pressable>
     ))}
   </View>;
@@ -68,11 +58,6 @@ export const gameStyles = sheet(() => ({
 }));
 
 const s = sheet(() => ({
-  hero: { minHeight: 194, overflow: 'hidden', borderRadius: R.xl, padding: S.xl,
-    backgroundColor: '#0A1D14', justifyContent: 'flex-end', gap: S.xs },
-  photo: { position: 'absolute', top: 0, left: 0, height: '100%', width: '100%' },
-  heroTitle: { ...TITLE.page, color: '#fff' },
-  heroText: { color: '#E1EAE0', fontFamily: BODY, fontSize: 14, lineHeight: 20 },
   row: { ...gameStyles.surface, minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md },
   rowBody: { flex: 1, minWidth: 0, gap: 3 },
   selected: { borderColor: C.accent, backgroundColor: C.accentSoft },
@@ -89,6 +74,6 @@ const s = sheet(() => ({
   tab: { flex: 1, paddingHorizontal: 3, minHeight: HIT, borderRadius: R.md, alignItems: 'center', justifyContent: 'center' },
   wrap: { flexWrap: 'wrap' },
   wrappedTab: { flexBasis: '22%' },
-  tabOn: { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1 },
+  tabOn: { backgroundColor: C.lime },
   tabText: { color: C.dim, textAlign: 'center', fontFamily: DISP_MED, fontSize: 12 },
 }));

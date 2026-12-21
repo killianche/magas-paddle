@@ -1,3 +1,4 @@
+import { Arena } from '../../src/selfgame/arena';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -6,9 +7,9 @@ import { Btn } from '../../src/components/ui';
 import { Loading } from '../../src/components/status';
 import { plural } from '../../src/dates';
 import { C, DISP, DISP_MED, S, TAB_SPACE, sheet, useTheme } from '../../src/theme';
-import { Field, FormatIcon, GameHero, Segmented, SelectRow, TextAction, gameStyles } from '../../src/selfgame/ui';
+import { Field, Segmented, SelectRow, TextAction, gameStyles } from '../../src/selfgame/ui';
 import { RulesEditor } from '../../src/selfgame/rules';
-import { FORMATS, createGame, defaultRules, formatName, roundCount, rulesFor, type Format, type GameRules, type Pair } from '../../src/selfgame/model';
+import { FORMATS, createGame, defaultRules, rulesFor, type Format, type GameRules, type Pair } from '../../src/selfgame/model';
 import { addGame, useGames } from '../../src/selfgame/store';
 
 const SIZES = {
@@ -16,7 +17,7 @@ const SIZES = {
   playoff: [4, 8, 16],
   roundrobin: [2, 3, 4, 5, 6, 7, 8],
 };
-type Filter = 'all' | 'live' | 'done';
+
 
 export default function SelfGame() {
   useTheme();
@@ -27,7 +28,7 @@ export default function SelfGame() {
   const started = useRef(false);
   const [creating, setCreating] = useState(false);
   const [showRules, setShowRules] = useState(false);
-  const [filter, setFilter] = useState<Filter>('all');
+
   const [format, setFormat] = useState<Format>('americano');
   const [names, setNames] = useState<string[]>([]);
   const [sizes, setSizes] = useState<Partial<Record<Format, number>>>({});
@@ -93,38 +94,23 @@ export default function SelfGame() {
     started.current = true;
     const game = createGame({ format, title: '', players, teams, rules });
     addGame(game);
-    setFilter('all');
+
     closeCreation();
     router.push({ pathname: '/self-game/session', params: { id: game.id } });
   }
 
   if (!ready) return <Loading note="Открываем свои игры" />;
 
-  const visible = filter === 'all' ? games : games.filter(game => game.status === filter);
   return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[gameStyles.content, { paddingTop: insets.top + S.md, paddingBottom: TAB_SPACE + insets.bottom }]}>
+      contentContainerStyle={[gameStyles.content, { paddingTop: creating ? insets.top + S.md : 0, paddingBottom: TAB_SPACE + insets.bottom }]}>
       {!creating ? <>
-        <GameHero title="Своя игра" subtitle="Мини-турнир для своей компании. Выберите формат и ведите счёт на корте." />
-        <Btn title="Создать игру" onPress={() => {
+        <Arena games={games} create={() => {
           started.current = false;
           setFormat('americano'); setNames([]); setSizes({}); setCustom({});
           setAttempted(false); setShowRules(false); setCreating(true);
           scroll.current?.scrollTo({ y: 0, animated: false });
         }} />
-        <Text accessibilityRole="header" style={gameStyles.heading}>Мои игры</Text>
-        {games.length ? <Segmented<Filter> value={filter} onChange={setFilter} items={[
-          { id: 'all', label: 'Все' }, { id: 'live', label: 'Активные' }, { id: 'done', label: 'Завершённые' },
-        ]} /> : null}
-        {visible.map(game => {
-          const americano = game.format === 'americano';
-          const count = americano ? game.players.length : game.teams.length;
-          const members = americano ? plural(count, 'игрок', 'игрока', 'игроков') : plural(count, 'пара', 'пары', 'пар');
-          return <SelectRow key={game.id} title={formatName(game.format)} icon={<FormatIcon format={game.format} />}
-            subtitle={`${count} ${members} · ${game.status === 'done' ? 'Завершена' : `Раунд ${game.round} из ${roundCount(game)}`}`}
-            onPress={() => router.push({ pathname: '/self-game/session', params: { id: game.id } })} />;
-        })}
-        {!visible.length ? <Text style={s.empty}>{games.length ? 'В этой вкладке пока нет игр.' : 'Здесь появятся ваши игры.'}</Text> : null}
       </> : <>
         <TextAction title="‹ Мои игры" onPress={closeCreation} />
         <Text accessibilityRole="header" style={gameStyles.title}>Новая игра</Text>
@@ -183,5 +169,4 @@ const s = sheet(() => ({
   grow: { flex: 1, minWidth: 0 },
   pair: { ...gameStyles.surface, flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.sm },
   pairFields: { flex: 1, minWidth: 0, gap: S.xs },
-  empty: { ...gameStyles.meta, ...gameStyles.surface, textAlign: 'center', padding: S.xl },
 }));
