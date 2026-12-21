@@ -23,8 +23,8 @@ export function Arena({ games, create }: {games: Game[]; create:()=>void}) {
   const help = () => Alert.alert('Своя игра','Выберите формат и впишите имена. Нажимайте на пару, чтобы добавить очко. Игры сохраняются на этом телефоне.');
   return <View>
     <View style={[a.cover,{paddingTop:top+8,minHeight:top+248}]}>
-      <Image source={require('../../assets/img/arena.webp')} accessible={false} style={[a.photo,{top:top-6}]} resizeMode="cover"/>
-      <LinearGradient colors={['#020705cc','#02070500','#02070500',C.ink]} locations={[0,.22,.62,1]} style={a.photo}/>
+      <Image source={require('../../assets/img/arena.webp')} accessible={false} style={a.photo} resizeMode="cover"/>
+      <LinearGradient colors={['#020705cc','#02070500','#02070500','#020705ef']} locations={[0,.22,.62,1]} style={a.photo}/>
       <View style={a.row}>
         <Mark size={40}/><Text style={a.logo}>{'PADEL\nMAGAS'}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Как играть" onPress={help} style={a.help}><Text style={a.question}>?</Text></Pressable>
@@ -78,7 +78,7 @@ const a=sheet(()=>({
   row:{flexDirection:'row',alignItems:'center',gap:8,minHeight:HIT},
   flex:{flex:1,minWidth:0},
   cover:{marginHorizontal:-S.xl,paddingHorizontal:S.xl,backgroundColor:'#020705',overflow:'hidden'},
-  photo:{position:'absolute',left:0,width:'100%',height:'100%'},
+  photo:{position:'absolute',top:0,left:0,right:0,bottom:0,width:'auto',height:'auto'},
   logo:{color:'white',fontFamily:DISP,fontSize:15,lineHeight:16,letterSpacing:-.5},
   help:{width:HIT,height:HIT,alignItems:'center',justifyContent:'center',backgroundColor:'#02070599',borderRadius:24,marginLeft:'auto'},
   question:{color:'white',borderWidth:2,borderColor:'white',width:20,height:20,borderRadius:10,fontSize:13,lineHeight:16,textAlign:'center',fontFamily:BOLD},

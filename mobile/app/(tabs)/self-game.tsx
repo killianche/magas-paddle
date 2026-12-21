@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { Arena } from '../../src/selfgame/arena';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
@@ -21,6 +22,12 @@ const SIZES = {
 
 export default function SelfGame() {
   useTheme();
+  const [focused, setFocused] = useState(false);
+  const [overCover, setOverCover] = useState(true);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   const insets = useSafeAreaInsets();
   const { games, ready } = useGames();
   const { repeat } = useLocalSearchParams<{ repeat?: string }>();
@@ -102,7 +109,10 @@ export default function SelfGame() {
   if (!ready) return <Loading note="Открываем свои игры" />;
 
   return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
+    {focused && !creating && overCover && <StatusBar style="light" />}
+    <ScrollView scrollEventThrottle={32}
+      onScroll={event => setOverCover(event.nativeEvent.contentOffset.y < 248 + insets.top / 2)}
+      ref={scroll} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[gameStyles.content, { paddingTop: creating ? insets.top + S.md : 0, paddingBottom: TAB_SPACE + insets.bottom }]}>
       {!creating ? <>
         <Arena games={games} create={() => {
