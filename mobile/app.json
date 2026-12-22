@@ -5,7 +5,7 @@
     "version": "1.0.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "ru.padelmagas.app",
@@ -39,16 +39,16 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 170,
           "resizeMode": "contain",
-          "backgroundColor": "#F2F4EF",
+          "backgroundColor": "#020705",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#F2F4EF"
+            "backgroundColor": "#020705"
           }
         }
       ]
     ],
     "scheme": "magaspadel",
-    "backgroundColor": "#F2F4EF",
+    "backgroundColor": "#020705",
     "newArchEnabled": true,
     "experiments": {
       "baseUrl": "/v1"

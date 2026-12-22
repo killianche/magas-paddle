@@ -26,12 +26,6 @@ export const COURT_PHOTOS: Record<string, any[]> = {
   f1: [PITCH],
 };
 
-/** Обложка главной — mm.png от заказчика (ракетка и мячи на закате), по его
- *  референсу первого экрана. Одна для обеих тем. */
-const MM = require('../assets/img/club-mm.webp');
-export const HERO = MM;
-export const HERO_LIGHT = MM;
-
 // Обложки турниров. Менеджер выбирает их в админке — здесь это ключ в данных.
 export const TOURN_IMG: Record<string, any> = {
   t1: F6, t2: F2, t3: F1, t4: F5,

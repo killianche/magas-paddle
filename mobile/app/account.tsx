@@ -23,7 +23,6 @@ import { Eyebrow } from '../src/components/velocity';
 import { ClubInfo } from '../src/components/clubinfo';
 import { openLink } from '../src/components/contacts';
 import { telUrl, useClub, whatsappUrl } from '../src/club';
-import { ThemePicker } from '../src/components/themepicker';
 import { setGuest } from '../src/guest';
 import { dateOfIso, hourOfIso, longDate, hh, plural } from '../src/dates';
 import { dueOf } from './(tabs)/bookings';
@@ -866,9 +865,6 @@ function Card({ profile, onEdit, onPassword, onDelete, onForget, onId }: {
             </View>
           </View>
         ))}
-
-        <Text style={s.group}>Оформление</Text>
-        <ThemePicker />
 
         <Text style={s.group}>Клуб и настройки</Text>
         <ClubInfo />

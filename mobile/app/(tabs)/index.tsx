@@ -2,7 +2,7 @@ import { CourtRain } from '../../src/components/CourtRain';
 // Главная — витрина клуба на живых данных.
 //
 import { useCallback, useEffect, useState } from 'react';
-import { StatusBar } from 'expo-status-bar';
+import { useHomeCover } from '../../src/useHomeCover';
 import {
   Animated, Text, View, Pressable, StyleSheet, Image,
   useWindowDimensions, RefreshControl,
@@ -17,7 +17,7 @@ import { useApi, useRefocus } from '../../src/useApi';
 import { useProfile, initials, isSignedIn, loadProfile } from '../../src/profile';
 import { loadGuest } from '../../src/guest';
 import { CLUB, loadClub, useClub } from '../../src/club';
-import { IMG, HERO_LIGHT } from '../../src/images';
+import { IMG } from '../../src/images';
 import { Mark, IconChevron, IconBell, IconAccount, IconArrowRight } from '../../src/components/icons';
 import { bookingState, isUpcoming, StateIcon } from '../../src/components/bookingstate';
 import { ClubBlock } from '../../src/components/clubblock';
@@ -70,14 +70,8 @@ export default function Home() {
     })();
     return () => { alive = false };
   }, []));
-  const mode = useTheme();
-  // Часы и заряд над фотографией всегда светлые; в светлой теме, когда
-  // фото уехало вверх, — тёмные, иначе их не видно на светлом фоне.
-  const [onHero, setOnHero] = useState(true);
-  useEffect(() => {
-    const id = scrim.scrollY.addListener(({ value }) => setOnHero(value < 60));
-    return () => scrim.scrollY.removeListener(id);
-  }, []);
+  useTheme();
+  const cover = useHomeCover();
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false) }, []));
   // Живое фото: въезд при открытии, «камера» и параллакс при прокрутке
@@ -123,10 +117,6 @@ export default function Home() {
   // Карточки поля и турнира крупные, почти квадратные: заказчик просил,
   // чтобы фотографию было видно
   const bigCardH = Math.round(Math.min(Math.min(width, 520) - S.xl * 2, 480) * 0.92);
-  const hero = mode === 'light'
-    ? (club.heroLightUrl ? { uri: mediaUrl(club.heroLightUrl) } : HERO_LIGHT)
-    : (club.heroUrl ? { uri: mediaUrl(club.heroUrl) } : require('../../assets/img/arena.webp'));
-
   const courts = grid?.courts ?? [];
   const soonest = courts
     .map(c => c.hours.find(h => h.status === 'free')?.hour)
@@ -177,9 +167,9 @@ export default function Home() {
       {/* Большая фотография клуба: сверху марка и кнопки аккаунта, внизу —
           две кнопки записи. Больше на первом экране ничего нет. */}
       <View style={[st.hero, { height: heroH }]}>
-        <HeroPhoto source={hero} height={heroH} scrollY={scrim.scrollY}
-          intro={motion.intro} calm={motion.calm} onReady={motion.start} />
-        {mode === 'dark' && !club.heroUrl && !motion.calm && <CourtRain/>}
+        {cover && <HeroPhoto source={cover.source} height={heroH} scrollY={scrim.scrollY}
+          intro={motion.intro} calm={motion.calm} onReady={motion.start} />}
+        {cover?.rain && !motion.calm && <CourtRain/>}
         {/* Затемнение сверху и снизу: марка и кнопки белые, а фото бывает
             светлым — на нём белое иначе не читается */}
         {/* Затемнение мягче прежнего: по референсу фото должно читаться
@@ -387,7 +377,6 @@ export default function Home() {
       <ClubBlock prices={q.data?.prices ?? null} />
     </Animated.ScrollView>
     <TopScrim scrollY={scrim.scrollY} />
-    {focused && <StatusBar style={onHero || mode === 'dark' ? 'light' : 'dark'} />}
     </View>
   );
 }
