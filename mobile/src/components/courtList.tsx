@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -45,7 +45,7 @@ function CourtCard({ court, date, pending, dayOff, first }: {
 
   return (
     <Pressable testID={'panorama-' + courtId} onPress={open} accessibilityRole="button"
-      accessibilityLabel={[action, name, surface, dayMonth(date), label + (rate ? ' за час' : '')].filter(Boolean).join(', ')}
+      accessibilityLabel={Platform.OS === 'web' ? undefined : [action, name, surface, dayMonth(date), label + (rate ? ' за час' : '')].filter(Boolean).join(', ')}
       style={({pressed}) => [s.card, stacked ? s.stacked : { aspectRatio: first ? 2.17 : 2.25 },
          pressed && { opacity: 0.86 }]}>
       <Image accessible={false} source={custom ? { uri: mediaUrl(photo) } : halls[view]}
@@ -143,7 +143,8 @@ const s = sheet(() => ({
   card: { width:'100%', flexDirection:'row', alignItems:'flex-end', justifyContent:'space-between',
     backgroundColor:'#101117', overflow:'hidden', borderRadius:15, borderWidth:1,
     borderColor:'rgba(255,255,255,.16)', paddingLeft:14, paddingRight:9, paddingVertical:13, gap:6 },
-  photo: { ...StyleSheet.absoluteFill, width:'100%', height:'100%' },
+  // Let the four edges size the photo. Yoga subtracts card padding from percentage sizes.
+  photo: { ...StyleSheet.absoluteFill, width:'auto', height:'auto' },
   stacked: { flexDirection:'column', paddingTop:0, paddingLeft:0, paddingRight:0, gap:10 },
   largePhoto: { width:'100%', aspectRatio:2.25 },
   largeDetails: { alignSelf:'stretch', flexShrink:0, paddingHorizontal:14 },
