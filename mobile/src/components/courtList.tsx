@@ -62,7 +62,7 @@ function CourtCard({ court, date, pending, dayOff, first }: {
           {color && <View style={[s.dot, { backgroundColor:color.hex }]} />}
           <Text style={[s.meta, compact && { fontSize:11.5 }]}>{surface}</Text>
         </View>}
-        <Text style={[s.price, compact && { marginTop:7 }, !rate && s.status]}>
+        <Text style={[s.price, !rate && s.status]}>
           {label}{rate && <Text style={s.unit}> / ч</Text>}
         </Text>
       </View>
@@ -154,7 +154,7 @@ const s = sheet(() => ({
     backgroundColor:'rgba(3,7,18,.46)', boxShadow:'0 0 8px 4px rgba(3,7,18,.46)' },
   dot: { height:11, width:11, borderRadius:6, borderColor:'#FFFFFF33', borderWidth:1 },
   meta: { flexShrink:1, color:'#fff', fontFamily:MEDIUM, fontSize:12, lineHeight:16, letterSpacing:-0.2, ...shadow },
-  price: { color:'#fff', fontFamily:BOLD, fontSize:19.5, letterSpacing:-0.5, marginTop:19, ...shadow },
+  price: { color:'#fff', fontFamily:BOLD, fontSize:19.5, letterSpacing:-0.5, marginTop:6, ...shadow },
   unit: { fontFamily:MEDIUM, fontSize:16 },
   status: { fontSize:16 },
   choose: { minHeight:30, borderRadius:22, alignItems:'center', flexDirection:'row', paddingLeft:13, paddingRight:9,
