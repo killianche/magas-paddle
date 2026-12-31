@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOLD, C, DISP, DISP_MED, HIT, R, S, TITLE, sheet, useTheme } from '../theme';
 import { IconArrowRight, IconChevron, Mark } from '../components/icons';
 import { plural } from '../dates';
-import { currentRoundMatches, formatName, roundCount, type Game } from './model';
+import { currentRoundMatches, individual, formatName, roundCount, type Game } from './model';
 import { FormatIcon, gameStyles } from './ui';
 
 const open = (game: Game) => router.push({pathname:'/self-game/session',params:{id:game.id}});
@@ -20,7 +20,7 @@ export function Arena({ games, create }: {games: Game[]; create:()=>void}) {
   const leader = match && (match.scoreA ?? 0) !== (match.scoreB ?? 0) ? ((match.scoreA ?? 0) > (match.scoreB ?? 0) ? 'a' : 'b') : null;
   const previous = games.filter(g=>g.status==='done').slice(0,3);
   const otherLive = games.filter(g=>g.status==='live' && g!==active);
-  const help = () => Alert.alert('Своя игра','Выберите формат и впишите имена. Нажимайте на пару, чтобы добавить очко. Игры сохраняются на этом телефоне.');
+  const help = () => Alert.alert('Своя игра','Выберите формат и впишите имена. Добавляйте очки кнопкой «+» или вводите итог прямо под парой. Игры сохраняются на этом телефоне.');
   return <View>
     <View style={[a.cover,{paddingTop:top+8,minHeight:top+208}]}>
       <Image source={require('../../assets/img/arena.webp')} accessible={false} style={a.photo} resizeMode="cover"/>
@@ -67,7 +67,7 @@ export function Arena({ games, create }: {games: Game[]; create:()=>void}) {
 }
 
 export function GameRow({game:g}: {game:Game}) {
-  const singles = g.format==='americano';
+  const singles = individual(g.format);
   const n = singles?g.players.length:g.teams.length;
   const rounds=roundCount(g);
   const info=g.status==='live'?'Раунд '+g.round+' из '+rounds:g.finishedEarly?'Завершена досрочно':rounds+' '+plural(rounds,'раунд','раунда','раундов');

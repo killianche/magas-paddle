@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Btn } from '../components/ui';
 import { C, DISP_MED, S, sheet } from '../theme';
 import { Field, Segmented, TextAction, gameStyles } from './ui';
-import type { Format, GameRules } from './model';
+import { individual, type Format, type GameRules } from './model';
 
 export function RulesEditor({ format, rules, minRounds = 1, maxRounds, onSave, onCancel }: {
   format: Format; rules: GameRules; minRounds?: number; maxRounds: number;
@@ -15,28 +15,34 @@ export function RulesEditor({ format, rules, minRounds = 1, maxRounds, onSave, o
   const [rounds, setRounds] = useState(String(rules.rounds));
   const [clock, setClock] = useState<'countup' | 'countdown'>(rules.timerMinutes ? 'countdown' : 'countup');
   const [minutes, setMinutes] = useState(String(rules.timerMinutes || 10));
-  const americano = format === 'americano';
+  const americano = individual(format);
+  const timed = americano && mode === 'timed';
   const total = americano && mode === 'total';
-  const valid = inRange(points, total ? 2 : 1, 99) && (clock === 'countup' || inRange(minutes, 1, 120)) &&
+  const valid = (timed || inRange(points, total ? 2 : 1, 99)) && ((!timed && clock === 'countup') || inRange(minutes, 1, 120)) &&
     (!americano || inRange(rounds, minRounds, maxRounds));
 
   return <View style={s.form}>
     <Text accessibilityRole="header" style={gameStyles.heading}>Правила игры</Text>
-    {americano ? <Segmented value={mode} onChange={setMode} items={[
-      { id: 'target', label: 'До победы' }, { id: 'total', label: 'Общая сумма' },
+    {americano ? <Segmented value={mode} onChange={next=>{
+      if (next === mode) return;
+      setMode(next);
+      if(next==='timed') setMinutes(String(rules.timerMinutes||12));
+      else setPoints(String(next===rules.scoring?rules.points:next==='total'?24:11));
+    }} items={[
+      { id: 'target', label: 'До победы' }, { id: 'total', label: 'Общая сумма' }, {id:'timed',label:'По времени'},
     ]} /> : null}
-    <NumberField label={total ? 'Всего очков за матч' : 'Очков для победы'} value={points}
-      change={setPoints} min={total ? 2 : 1} max={99} />
-    {total ? null : <Segmented value={winByTwo ? 'two' : 'one'} onChange={value => setWinByTwo(value === 'two')}
+    {!timed && <NumberField label={total ? 'Всего очков за матч' : 'Очков для победы'} value={points}
+      change={setPoints} min={total ? 2 : 1} max={99} />}
+    {total || timed ? null : <Segmented value={winByTwo ? 'two' : 'one'} onChange={value => setWinByTwo(value === 'two')}
       items={[{ id: 'two', label: 'Отрыв в 2 очка' }, { id: 'one', label: 'Отрыв в 1 очко' }]} />}
     {americano ? <NumberField label="Раундов" value={rounds} change={setRounds} min={minRounds} max={maxRounds} /> : null}
-    <Segmented value={clock} onChange={setClock} items={[
+    {!timed && <Segmented value={clock} onChange={setClock} items={[
       { id: 'countup', label: 'Секундомер' }, { id: 'countdown', label: 'Таймер' },
-    ]} />
-    {clock === 'countdown' ? <NumberField label="Таймер раунда, мин" value={minutes} change={setMinutes} min={1} max={120} /> : null}
+    ]} />}
+    {timed || clock === 'countdown' ? <NumberField label="Таймер раунда, мин" value={minutes} change={setMinutes} min={1} max={120} /> : null}
     <Btn title="Применить правила" disabled={!valid} onPress={() => onSave({
-      scoring: total ? 'total' : 'target', winByTwo, points: Number(points),
-      rounds: americano ? Number(rounds) : rules.rounds, timerMinutes: clock === 'countdown' ? Number(minutes) : 0,
+      scoring: americano ? mode : 'target', winByTwo, points: timed ? 11 : Number(points),
+      rounds: americano ? Number(rounds) : rules.rounds, timerMinutes: timed || clock === 'countdown' ? Number(minutes) : 0,
     })} />
     <TextAction title="Отмена" onPress={onCancel} />
   </View>;

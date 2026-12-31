@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWindowDimensions, BackHandler, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -8,10 +8,11 @@ import { Btn, Pill } from '../../src/components/ui';
 import { Loading } from '../../src/components/status';
 import { plural } from '../../src/dates';
 import { C, DISP, DISP_MED, HIT, R, S, TITLE, sheet, useTheme } from '../../src/theme';
-import { Segmented, TextAction, gameStyles } from '../../src/selfgame/ui';
+import { GamePage, Segmented, TextAction, gameStyles } from '../../src/selfgame/ui';
+import { CourtScore } from '../../src/selfgame/courts';
 import { RulesEditor } from '../../src/selfgame/rules';
 import {
-  isMatchPoint, adjustScore, americanoStandings, canEditRound, changeRules, currentRoundMatches, formatName, matchRules,
+  balancedRound, individual, finishTimed, isMatchPoint, adjustScore, americanoStandings, canEditRound, changeRules, currentRoundMatches, formatName, matchRules,
   matchWinner, nextRound, pauseTimer, roundCount, rulesFor, teamStandings, type Game, type Match,
 } from '../../src/selfgame/model';
 import { getGame, updateGame, useGames } from '../../src/selfgame/store';
@@ -37,7 +38,10 @@ function GameDetail({ game }: { game: Game }) {
   const [tab, setTab] = useState<'matches' | 'table'>('matches');
   const [showRules, setShowRules] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
-  const americano = game.format === 'americano';
+  const americano = individual(game.format);
+  const [review, setReview] = useState<number>();
+  const rail = useRef<ScrollView>(null);
+  const page = useRef<ScrollView>(null);
   const count = americano ? game.players.length : game.teams.length;
   const member = americano ? plural(count, 'игрок', 'игрока', 'игроков') : plural(count, 'пара', 'пары', 'пар');
   const live = game.status === 'live';
@@ -53,6 +57,27 @@ function GameDetail({ game }: { game: Game }) {
   const current = currentRoundMatches(game);
   const totalRounds = roundCount(game);
   const roundDone = current.length > 0 && current.every(match => match.done);
+  const timed = current.filter(m => !m.done && matchRules(game,m).scoring==='timed');
+  const visibleRound = review ?? game.round;
+  const canPreview = live && game.rotation==='balanced';
+  const preview = canPreview && visibleRound>game.round;
+  const visible = preview ? balancedRound(game.players,visibleRound)
+    : review ? game.matches.filter(m=>m.round===review) : current;
+  const fixed = current.every(m=>matchRules(game,m).scoring==='total');
+  const caption = preview ? 'Будущие пары. Счёт доступен только в текущем раунде.' : review ? 'Прошедший раунд. Счёт уже в таблице.'
+    : timed.length ? 'После сигнала доиграйте мяч и зафиксируйте счёт на всех кортах.'
+    : fixed ? '«+» добавляет очко. Введите итог одной пары, и вторая получит оставшиеся очки.'
+    : 'Нажимайте «+» за каждый мяч или впишите счёт под каждой парой.';
+  useEffect(()=>{
+    if(tab==='matches' && !review)rail.current?.scrollTo({x:Math.max(0,(game.round-4)*50),animated:false});
+  },[game.round,tab,review]);
+  function advance() {
+    const latest = getGame(game.id);
+    if (!latest || latest.round!==game.round) return;
+    updateGame(nextRound(latest));
+    setReview(undefined);
+    page.current?.scrollTo({y:0,animated:false});
+  }
 
   const rows = americano ? americanoStandings(game) : teamStandings(game);
   const final = game.matches.find(match => match.round === totalRounds && match.done);
@@ -69,8 +94,9 @@ function GameDetail({ game }: { game: Game }) {
   }
 
   return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[gameStyles.content, { paddingTop: insets.top + S.xs, paddingBottom: insets.bottom + S.xxl }]}>
+    <GamePage title={formatName(game.format)}/>
+    <ScrollView ref={page} keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[gameStyles.content, { gap: americano ? S.md : S.lg, paddingTop: insets.top + S.xs, paddingBottom: insets.bottom + S.xxl, paddingHorizontal:americano?S.lg:S.xl }]}>
         <View style={s.toolbar}>
           <Pressable accessibilityRole="button" accessibilityLabel="К списку игр" style={s.circle}
             onPress={()=>router.canGoBack()?router.back():router.replace('/(tabs)/self-game')}>
@@ -94,6 +120,7 @@ function GameDetail({ game }: { game: Game }) {
             onCancel={() => setShowRules(false)} onSave={newRules => {
               const latest = getGame(game.id);
               if (latest) updateGame(changeRules(latest, newRules));
+              setReview(undefined);
               setShowRules(false);
             }} />
           <Text style={gameStyles.meta}>Начатые матчи сохраняют свои правила счёта.</Text>
@@ -127,18 +154,33 @@ function GameDetail({ game }: { game: Game }) {
         </> : <>
           <View style={[s.toolbar,{minHeight: HIT}]}>
             <View style={s.flex}>
-              <Text accessibilityRole="header" style={gameStyles.heading}>Раунд {game.round}<Text style={s.rest}> из {totalRounds}</Text></Text>
-              {current.length===1 && <Text style={gameStyles.meta} accessibilityLiveRegion="polite">{matchLabel(game,current[0])}</Text>}
+              <Text accessibilityRole="header" style={gameStyles.heading}>Раунд {visibleRound}<Text style={s.rest}>{' из '}{totalRounds}</Text></Text>
+              {!americano && current.length===1 && <Text style={gameStyles.meta} accessibilityLiveRegion="polite">{matchLabel(game,current[0])}</Text>}
             </View>
-            {live&&!roundDone&&<RoundTimer game={game}/>}
+            {live && !review && !roundDone && <RoundTimer key={game.round} game={game}/>}
           </View>
-          {current.map(match => <MatchCard key={match.id} match={match} game={game} editable={canEditRound(game)} record={record} />)}
-          {live && roundDone && game.round < totalRounds
-            ? <Btn title="Следующий раунд" onPress={() => {
-              const latest = getGame(game.id);
-              if (latest?.round === game.round) updateGame(nextRound(latest));
-            }} />
-            : null}
+          {americano && totalRounds>1 && <ScrollView horizontal ref={rail} showsHorizontalScrollIndicator={false}
+            contentContainerStyle={s.rounds} keyboardShouldPersistTaps="handled">
+            {Array.from({length:totalRounds},(_,i)=>i+1).map(num=>
+              <Pressable accessibilityRole="button" accessibilityLabel={'Раунд '+num} key={num}
+                accessibilityState={{selected:num===visibleRound,disabled:num>game.round && !canPreview}} disabled={num>game.round && !canPreview}
+                onPress={()=>setReview(num===game.round?undefined:num)}
+                style={[s.round,num===visibleRound&&s.selected,num>game.round&&!canPreview&&s.future]}>
+                <Text style={[s.roundNum,num===visibleRound&&{color:C.onLime}]}>{num}</Text>
+              </Pressable>)}
+          </ScrollView>}
+          {americano && (live||review) && <Text style={gameStyles.meta}>{caption}</Text>}
+          {visible.map(match => americano ?
+            <CourtScore key={match.id} game={game} match={match} editable={!review&&canEditRound(game)} /> :
+            <MatchCard key={match.id} match={match} game={game} editable={canEditRound(game)} record={record} />)}
+          {review ? <Btn title="К текущему раунду" onPress={()=>setReview(undefined)} /> :
+            live && timed.length>0 ? <Btn title="Засчитать раунд" disabled={timed.some(m=>m.scoreA==null || m.scoreB==null)}
+              onPress={()=>{
+                const latest=getGame(game.id);
+                if(latest?.round===game.round)updateGame(finishTimed(latest));
+              }}/> :
+            live && roundDone && game.round < totalRounds ? <Btn title="Следующий раунд" onPress={advance}/> :
+            americano && roundDone ? <Btn title="Итоги игры" onPress={()=>{setTab('table');page.current?.scrollTo({y:0});}}/> : null}
         </>}
     </ScrollView>
     <Modal visible={confirmFinish} animationType="fade" transparent onRequestClose={() => setConfirmFinish(false)}>
@@ -206,8 +248,8 @@ function Glyph({d,color=C.text}:{d:string;color?:string}) {
 
 function matchLabel(game:Game,match:Match) {
   const r=matchRules(game,match);
-  if (!match.done && isMatchPoint(game,match)) return game.format==='americano' && r.scoring==='total' ? 'Последнее очко' : 'Матчбол';
-  return game.format==='americano'&&r.scoring==='total'
+  if (!match.done && isMatchPoint(game,match)) return individual(game.format) && r.scoring==='total' ? 'Последнее очко' : 'Матчбол';
+  return individual(game.format)&&r.scoring==='total'
     ? r.points+' '+plural(r.points,'очко','очка','очков')+' на матч'
     : 'До '+r.points+' '+plural(r.points,'очка','очков','очков');
 }
@@ -268,6 +310,11 @@ const s = sheet(() => ({
   flex: { flex: 1, minWidth: 0 },
   summary: { ...gameStyles.surface, padding: S.lg, gap: S.md },
   result: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.md },
+  rounds:{gap:6,flexGrow:1},
+  round:{flexGrow:1,minWidth:HIT,height:HIT,borderRadius:13,backgroundColor:C.surface2,alignItems:'center',justifyContent:'center'},
+  roundNum:{color:C.text,fontFamily:DISP_MED,fontSize:16},
+  selected:{backgroundColor:C.lime},
+  future:{backgroundColor:C.surface,borderWidth:1,borderColor:C.line,opacity:.65},
   toolbar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6},
   format:{...TITLE.section,color:C.text,fontSize:21,textAlign:'center',flex:1},
   circle:{width:HIT,height:HIT,borderRadius:22,backgroundColor:C.surface,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:C.line},

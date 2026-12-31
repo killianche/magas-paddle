@@ -1,11 +1,27 @@
-import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+import Head from 'expo-router/head';
+import { Platform, Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { BODY, C, DISP, DISP_MED, HIT, R, S, TITLE, sheet } from '../theme';
 import { IconCheck, IconChevron, IconGrid, IconTrophy, IconUsers } from '../components/icons';
-import type { Format } from './model';
+import { individual, type Format } from './model';
 
+
+// Разрешаем увеличение счёта в браузере на время просмотра экрана игры.
+export function GamePage({title}: {title:string}) {
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) return;
+    const original = meta.content;
+    meta.content = original.replace(/,\s*user-scalable=no/, '');
+    return () => { meta.content = original; };
+  }, []));
+  return Platform.OS==='web' ? <Head><title>{title+' · Padel Magas'}</title></Head> : null;
+}
 
 export function FormatIcon({ format, color = C.accent }: { format: Format; color?: string }) {
-  const Icon = format === 'americano' ? IconUsers : format === 'playoff' ? IconTrophy : IconGrid;
+  const Icon = individual(format) ? IconUsers : format === 'playoff' ? IconTrophy : IconGrid;
   return <Icon size={22} color={color} />;
 }
 

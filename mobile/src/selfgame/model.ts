@@ -2,7 +2,9 @@
 // Всё живёт на одном телефоне: имена вводятся вручную, аккаунт не нужен,
 // сервер не участвует. Модель и жеребьёвка — чистые функции без React.
 
-export type Format = 'americano' | 'playoff' | 'roundrobin';
+export type Format = 'americano' | 'mexicano' | 'playoff' | 'roundrobin';
+
+export const individual = (format: Format) => format === 'americano' || format === 'mexicano';
 
 export type Pair = [string, string];
 
@@ -25,7 +27,8 @@ export interface Game {
   id: string;
   format: Format;
   title: string;
-  /** Американо и круговой — команды; в американо команды меняются каждый раунд. */
+  /** Отсутствует в старых играх. Для них продолжаем прежнюю ротацию. */
+  rotation?: 'balanced';
   players: string[];
   teams: Pair[];
   matches: Match[];
@@ -43,6 +46,13 @@ export const FORMATS: { id: Format; name: string; short: string; about: string; 
     name: 'Американо',
     short: 'Пары меняются каждый раунд, очки личные',
     about: 'Каждый играет с каждым: партнёр меняется каждый раунд, очки считаются на игрока. Хорошо для компании 4–16 человек разного уровня.',
+    min: 4,
+  },
+  {
+    id: 'mexicano',
+    name: 'Мексикано',
+    short: 'Соперники по текущему месту в таблице. Личный зачёт.',
+    about: 'Сначала жеребьёвка. Дальше в каждой четвёрке по рейтингу первый и четвёртый играют против второго и третьего.',
     min: 4,
   },
   {
@@ -67,7 +77,7 @@ let seq = 0;
 const uid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export type GameRules = {
-  scoring: 'target' | 'total';
+  scoring: 'target' | 'total' | 'timed';
   points: number;
   winByTwo: boolean;
   rounds: number;
@@ -93,10 +103,54 @@ export function defaultRules(players: number): GameRules {
   return { scoring: 'target', points: 11, winByTwo: true, rounds: Math.max(1, players - 1), timerMinutes: 0 };
 }
 
+// defaultRules остаётся резервом для старых архивов без сохранённых настроек.
+export function personalRules(players: number, scoring: GameRules['scoring'] = 'total'): GameRules {
+  return { ...defaultRules(players), scoring, points: scoring === 'total' ? 24 : 11,
+    timerMinutes: scoring === 'timed' ? 12 : 0 };
+}
+
 export function roundCount(game: Game): number {
-  return game.format === 'americano'
+  return individual(game.format)
     ? rulesFor(game).rounds
     : Math.max(1, ...game.matches.map(match => match.round));
+}
+
+// Циклическая ротация. -1 обозначает закреплённого игрока, остальные
+// индексы сдвигаются по кругу. За N−1 туров каждая пара один раз играет
+// вместе и дважды встречается по разные стороны сетки.
+const layouts: Record<number, number[][]> = {
+  4:  [[-1, 0, 1, 2]],
+  8:  [[-1, 0, 1, 3], [2, 6, 4, 5]],
+  12: [[-1, 0, 1, 3], [2, 9, 6, 7], [4, 10, 5, 8]],
+  16: [[-1, 0, 1, 2], [3, 6, 9, 11], [4, 13, 8, 12], [5, 10, 7, 14]],
+};
+
+function courtMatch(round: number, court: number, a: Pair, b: Pair): Match {
+  return { id: uid('m'), round, court, a, b, scoreA: null, scoreB: null, done: false };
+}
+
+export function balancedRound(players: string[], round: number): Match[] {
+  const courts = layouts[players.length];
+  const offset = round - 1;
+  return courts.map((_, index) => {
+    const positions = courts[(index + offset) % courts.length];
+    const [a,b,c,d] = positions.map(i => players[i < 0 ? 0 : 1 + (i + offset) % (players.length - 1)]);
+    return courtMatch(round, index + 1, [a,b], [c,d]);
+  });
+}
+
+function mexicanoRound(order: string[], round: number): Match[] {
+  const names = order.slice();
+  if (round === 1) {
+    for (let i = names.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [names[i], names[j]] = [names[j], names[i]];
+    }
+  }
+  return Array.from({ length: names.length / 4 }, (_, index) => {
+    const i = index * 4;
+    return courtMatch(round, index + 1, [names[i], names[i+3]], [names[i+1], names[i+2]]);
+  });
 }
 
 /** The circle rotation gives each player a different partner in every round. */
@@ -204,13 +258,15 @@ export function createGame(input: {
   const { format, players, teams } = input;
   const title = input.title.trim() || `Своя игра · ${formatName(format)}`;
   let matches: Match[] = [];
-  if (format === 'americano') matches = americanoRound(players, 1);
+  if (format === 'americano') matches = balancedRound(players, 1);
+  if (format === 'mexicano') matches = mexicanoRound(players, 1);
   if (format === 'playoff') matches = playoffMatches(teams);
   if (format === 'roundrobin') matches = roundRobinMatches(teams);
   return {
     id: uid('g'),
     format,
     title,
+    rotation: format === 'americano' ? 'balanced' : undefined,
     players,
     teams,
     matches,
@@ -226,9 +282,15 @@ export function nextRound(game: Game): Game {
   if (game.status !== 'live' || game.round >= roundCount(game) ||
       !current.length || current.some(match => !match.done)) return game;
   const round = game.round + 1;
-  const matches = game.format === 'americano'
-    ? [...game.matches, ...americanoRound(game.players, round, game.matches)]
-    : game.matches;
+  let matches = game.matches;
+  if (game.format === 'americano') {
+    const added = game.rotation === 'balanced'
+      ? balancedRound(game.players, round) : americanoRound(game.players, round, game.matches);
+    matches = [...matches, ...added];
+  } else if (game.format === 'mexicano') {
+    const order = americanoStandings(game).map(item => item.name);
+    matches = [...matches, ...mexicanoRound(order, round)];
+  }
   return { ...game, round, matches, timer: undefined };
 }
 
@@ -335,7 +397,8 @@ export function isMatchPoint(game: Game, match: Match): boolean {
   if (match.done || !match.a || !match.b) return false;
   const rules = matchRules(game, match);
   const a = match.scoreA ?? 0, b = match.scoreB ?? 0;
-  if (game.format === 'americano' && rules.scoring === 'total') return a + b + 1 === rules.points;
+  if (rules.scoring === 'timed') return false;
+  if (individual(game.format) && rules.scoring === 'total') return a + b + 1 === rules.points;
   return Math.max(a,b) + 1 >= rules.points && (!rules.winByTwo || a !== b);
 }
 
@@ -350,15 +413,39 @@ export function adjustScore(game: Game, matchId: string, side: 'a' | 'b', delta:
   const scoreB = b + (side === 'b' ? delta : 0);
   if (scoreA < 0 || scoreB < 0 || scoreA > 999 || scoreB > 999) return game;
 
-  const scoreRules = matchRules(game, match);
-  const fixedTotal = game.format === 'americano' && scoreRules.scoring === 'total';
-  if (fixedTotal && scoreA + scoreB > scoreRules.points && delta === 1) return game;
-  const done = fixedTotal ? scoreA + scoreB === scoreRules.points
-    : Math.max(scoreA, scoreB) >= scoreRules.points &&
-      Math.abs(scoreA - scoreB) >= (scoreRules.winByTwo ? 2 : 1);
   const history = match.rally ?? '';
   const index = history.lastIndexOf(side);
   const rally = delta > 0 ? history + side : index < 0 ? history : history.slice(0,index) + history.slice(index + 1);
+  return scoreMatch(game, match, scoreA, scoreB, rally);
+}
+
+/** Быстрый ввод итога на корте. Для фиксированной суммы достаточно одной стороны. */
+export function enterScore(game: Game, id: string, side: 'a' | 'b', points: number): Game {
+  if (!individual(game.format) || !canEditRound(game) || !Number.isInteger(points)) return game;
+  const match = currentRoundMatches(game).find(m => m.id === id);
+  if (!match?.a || !match.b) return game;
+  const rules = matchRules(game, match);
+  const complement = rules.scoring === 'total' ? rules.points - points : null;
+  const a = side === 'a' ? points : complement ?? match.scoreA ?? 0;
+  const b = side === 'b' ? points : complement ?? match.scoreB ?? 0;
+  return scoreMatch(game, match, a, b, '');
+}
+
+// Итог 12:10 можно ввести в любом порядке. Промежуточные 12:0 не идут в зачёт.
+export function targetOvershoot(rules: GameRules, a: number, b: number) {
+  return rules.scoring === 'target' && Math.max(a,b) > rules.points &&
+    Math.abs(a-b) > (rules.winByTwo ? 2 : 1);
+}
+
+function scoreMatch(game: Game, match: Match, scoreA: number, scoreB: number, rally: string): Game {
+  if (Math.min(scoreA, scoreB) < 0 || Math.max(scoreA, scoreB) > 999) return game;
+  const scoreRules = matchRules(game, match);
+  const fixedTotal = individual(game.format) && scoreRules.scoring === 'total';
+  if (fixedTotal && scoreA + scoreB > scoreRules.points) return game;
+  const done = fixedTotal ? scoreA + scoreB === scoreRules.points
+    : scoreRules.scoring !== 'timed' && (!individual(game.format) || !targetOvershoot(scoreRules,scoreA,scoreB)) &&
+      Math.max(scoreA, scoreB) >= scoreRules.points &&
+      Math.abs(scoreA - scoreB) >= (scoreRules.winByTwo ? 2 : 1);
   const scored: Game = {
     ...game,
     status: 'live',
@@ -367,7 +454,17 @@ export function adjustScore(game: Game, matchId: string, side: 'a' | 'b', delta:
       : item),
   };
   const updateBracket = game.format === 'playoff' && (match.done || done);
-  return finishIfComplete(updateBracket ? advancePlayoff(scored, matchId) : scored);
+  return finishIfComplete(updateBracket ? advancePlayoff(scored, match.id) : scored);
+}
+
+// Игроки могут доиграть последний мяч после сигнала. Организатор фиксирует
+// результаты одним нажатием на весь раунд, включая ничьи.
+export function finishTimed(game: Game): Game {
+  if (!individual(game.format) || game.status !== 'live') return game;
+  const timed = currentRoundMatches(game).filter(m => !m.done && matchRules(game, m).scoring === 'timed');
+  if (!timed.length || timed.some(m => m.scoreA == null || m.scoreB == null)) return game;
+  return finishIfComplete({ ...game, matches: game.matches.map(m =>
+    timed.includes(m) ? { ...m, done: true, scoreRules: matchRules(game,m) } : m) });
 }
 
 export function changeRules(game: Game, rules: GameRules): Game {
