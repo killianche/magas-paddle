@@ -9,18 +9,14 @@ import { adjustScore, enterScore, isMatchPoint, matchRules, targetOvershoot, typ
 import { getGame, updateGame } from './store';
 import { gameStyles } from './ui';
 
-function Team({players}:{players:Pair}) {
-  return <View style={s.team}>{players.map(player=>
-    <View key={player} style={s.tag}><Text adjustsFontSizeToFit numberOfLines={1}
-      style={s.name} accessibilityLabel={player}>{player}</Text></View>)}</View>;
-}
-
 type Side = 'a'|'b';
 type Props = {game: Game; match: Match; editable:boolean};
 
 export function CourtScore({game,match,editable}:Props) {
   const [draft,setDraft] = useState<{side:Side;text:string}>();
-  const narrow = useWindowDimensions().width < 368;
+  const {width,height} = useWindowDimensions();
+  const compact = height < 830;
+  const narrow = width < 360;
   const rules = matchRules(game,match);
   const {scoring,points,winByTwo} = rules;
   const fixed = scoring==='total';
@@ -30,7 +26,6 @@ export function CourtScore({game,match,editable}:Props) {
   const caption = match.done?'В зачёте':targetOvershoot(rules,a,b)?'Проверьте счёт':fixed?
     (started?played+' из '+points:points+' '+plural(points,'розыгрыш','розыгрыша','розыгрышей')):
     scoring==='timed'?'По времени':isMatchPoint(game,match)?'Матчбол':'До '+points+' · отрыв '+(winByTwo?2:1);
-  const green = match.court%2===0;
   const prefix = 'Корт '+match.court;
   const error = draft?.text && Number(draft.text)>(fixed?points:999);
 
@@ -51,83 +46,81 @@ export function CourtScore({game,match,editable}:Props) {
     if (next!==latest) updateGame(next);
   }
 
-  function controls(side:Side, score:number) {
-    const team = prefix+', '+match[side]?.join(' и ');
+  function teamCard(side:Side, players:Pair, score:number) {
+    const team = prefix+', '+players.join(' и ');
     const disabledPlus=match.done||score>=999;
     const step=(delta:1|-1, disabled:boolean)=>
       <Pressable accessibilityRole="button" accessibilityLabel={(delta===1?'Добавить очко. ':'Убрать очко. ')+team}
         accessibilityState={{disabled}} disabled={disabled} onPress={()=>change(side,delta)}
         style={({pressed})=>[s.step,delta===1&&s.add,disabled&&s.disabled,pressed&&s.pressed]}>
-        <Svg width={20} height={20} viewBox="0 0 20 20">
-          <Path d={delta===1?'M3 10H17M10 3V17':'M3 10H17'} fill="none" stroke={delta===1?C.onLime:C.text}
+        <Svg width={26} height={26} viewBox="0 0 20 20">
+          <Path d={delta===1?'M3 10H17M10 3V17':'M3 10H17'} fill="none" stroke={delta===1?'#08110e':'#ffffff'}
             strokeWidth={2.2} strokeLinecap="round"/>
         </Svg>
       </Pressable>;
-    const small=score>99||(draft?.side===side&&draft.text.length>2);
-    return <View style={s.controls}>
-      {editable && step(-1,score===0)}
+    const value=draft?.side===side?draft.text:String(score);
+    const bigNumber=value.length>2;
+    const scoreStyle=[s.score,compact&&s.compactScore,bigNumber&&(narrow?s.smallDigits:s.threeDigits)];
+    return <LinearGradient colors={side==='a'?['#183961','#102539']:['#174538','#112b21']}
+      start={{x:.2,y:0}} end={{x:.8,y:1}} style={[s.team,compact&&s.compactTeam,narrow&&s.narrow]}>
+      <View style={s.names}>
+        {players.map(name=><Text key={name} adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={2}
+          style={[s.name,name.length>13&&s.longName]} accessibilityLabel={name}>{name}</Text>)}
+      </View>
       {editable?<TextInput accessibilityLabel={'Счёт. '+team}
         accessibilityHint={fixed?'Введите итог пары. Счёт соперников рассчитается автоматически.':'Введите очки пары.'}
-        style={[s.score, narrow&&s.narrow,small&&s.small,draft?.side===side&&s.focused]}
-        value={draft?.side===side?draft.text:String(score)}
-        selectTextOnFocus inputMode="numeric" maxLength={fixed?2:3} returnKeyType="done"
-        onChangeText={value=>typeScore(side,value)}
+        style={[...scoreStyle,draft?.side===side&&s.focused]} maxFontSizeMultiplier={1}
+        value={value} selectionColor="#bded67" selectTextOnFocus inputMode="numeric" maxLength={fixed?2:3}
+        returnKeyType="done" onChangeText={value=>typeScore(side,value)}
         onBlur={()=>setDraft(current=>current?.side===side?undefined:current)}
-      />:<Text style={s.score}>{score}</Text>}
-      {editable && step(1,disabledPlus)}
-    </View>;
+      />:<Text style={scoreStyle} maxFontSizeMultiplier={1}>{score}</Text>}
+      {editable && <View style={[s.controls,narrow&&s.tight]}>
+        {step(-1,score===0)}
+        {step(1,disabledPlus)}
+      </View>}
+    </LinearGradient>;
   }
   if(!match.a||!match.b)return null;
-  return <View style={[s.card,narrow&&s.slim]}>
-    <View style={s.row}>
-      <View style={[s.dot,green&&s.green]}/>
+  return <View style={s.card}>
+    <View style={s.header}>
       <Text accessibilityRole="header" style={s.title}>{prefix}</Text>
       {match.done && <IconCheck size={18} color={C.accent} active/>}
       <Text accessibilityLiveRegion="polite" style={[s.caption,match.done&&s.done]}>{caption}</Text>
     </View>
-    <LinearGradient style={s.court} colors={green?['#1a905b','#0b5942']:['#2078cf','#113f83']}
-      start={{x:0,y:0}} end={{x:1,y:0.9}}>
-      <View pointerEvents="none" style={s.outline}/>
-      <View pointerEvents="none" style={s.inner}><View style={s.line}/></View>
-      <Team players={match.a}/>
-      <View style={s.net}/>
-      <Team players={match.b}/>
-    </LinearGradient>
-    <View style={s.row}>
-      {controls('a',a)}
-      <Text style={s.colon}>:</Text>
-      {controls('b',b)}
+    <View style={s.teams}>
+      {teamCard('a',match.a,a)}
+      {teamCard('b',match.b,b)}
     </View>
     {!!error && <Text accessibilityRole="alert" style={gameStyles.error}>Введите от 0 до {points}</Text>}
   </View>;
 }
 
 const s=sheet(()=>({
-  card:{...gameStyles.surface,padding:12,gap:10},
-  slim:{paddingHorizontal:4},
-  title:{...TITLE.bar,fontSize:18,color:C.text,flex:1},
-  row:{flexDirection:'row',alignItems:'center',gap:5},
-  dot:{width:10,height:10,borderRadius:6,backgroundColor:'#529dff',marginRight:3},
-  green:{backgroundColor:'#2bcc86'},
+  card:{gap:8},
+  header:{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:2},
+  title:{...TITLE.section,fontSize:21,lineHeight:24,color:C.text,flex:1},
   caption:{fontFamily:BODY,color:C.dim,fontSize:14},
   done:{fontFamily:DISP_MED,color:C.accent},
-  court:{borderRadius:13,overflow:'hidden',flexDirection:'row',minHeight:108},
-  outline:{position:'absolute',inset:9,borderColor:'#ffffff85',borderWidth:1.4},
-  inner:{position:'absolute',left:'16%',right:'16%',top:9,bottom:9,borderColor:'#ffffff85',borderLeftWidth:1.4,borderRightWidth:1.4,justifyContent:'center'},
-  line:{height:1.4,backgroundColor:'#ffffff85'},
-  net:{width:6,backgroundColor:'#112b35',borderLeftWidth:2,borderLeftColor:'#fff'},
-  team:{flex:1,minWidth:0,alignItems:'center',justifyContent:'center',gap:10,padding:7},
-  tag:{borderRadius:18,backgroundColor:'#041416f2',paddingHorizontal:12,paddingVertical:6,maxWidth:'100%'},
-  name:{fontFamily:DISP_MED,fontSize:15,color:'#fff',lineHeight:19},
-  controls:{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'space-between',minWidth:0},
-  step:{width:HIT,height:HIT,alignItems:'center',justifyContent:'center',backgroundColor:C.surface2,borderRadius:14},
-  add:{backgroundColor:C.lime},
-  disabled:{opacity:.42},
-  pressed:{opacity:.65},
-  score:{textAlignVertical:'center',textAlign:'center',fontFamily:DISP,color:C.text,fontSize:30,letterSpacing:-1.1,flex:1,minWidth:0,
-    fontVariant:['tabular-nums'],padding:0,height:HIT,borderRadius:9},
-  narrow:{fontSize:24},
-  small:{fontSize:18},
-  focused:{backgroundColor:C.surface2,color:C.accent},
-  colon:{fontFamily:DISP_MED,fontSize:24,color:C.dim,width:8,textAlign:'center',lineHeight:29},
+  teams:{flexDirection:'row',gap:10},
+  team:{flex:1,minWidth:0,paddingHorizontal:12,paddingVertical:14,gap:8,borderRadius:22,
+    borderWidth:1,borderColor:'#ffffff24',overflow:'hidden'},
+  compactTeam:{paddingVertical:10,gap:5},
+  narrow:{paddingHorizontal:8},
+  names:{flexGrow:1,justifyContent:'center',gap:4},
+  name:{textAlign:'center',fontFamily:DISP_MED,fontSize:18,lineHeight:22,color:'#fff'},
+  longName:{fontSize:16,lineHeight:20},
+  controls:{flexDirection:'row',gap:12},
+  tight:{gap:8},
+  step:{flex:1,minWidth:HIT,height:46,alignItems:'center',justifyContent:'center',
+    backgroundColor:'#ffffff12',borderWidth:1,borderColor:'#ffffff24',borderRadius:15},
+  add:{backgroundColor:'#fff'},
+  disabled:{opacity:.55},
+  pressed:{opacity:.72},
+  score:{fontFamily:DISP,color:'#fff',fontSize:68,height:80,lineHeight:80,padding:0,minWidth:0,
+    fontVariant:['tabular-nums'],textAlignVertical:'center',textAlign:'center',letterSpacing:-2.6,
+    includeFontPadding:false,borderRadius:10},
+  compactScore:{fontSize:60,height:70,lineHeight:70},
+  threeDigits:{fontSize:53,letterSpacing:-2},
+  smallDigits:{fontSize:46,letterSpacing:-1.6},
+  focused:{backgroundColor:'#ffffff12'},
 }));

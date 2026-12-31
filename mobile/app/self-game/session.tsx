@@ -35,6 +35,7 @@ export default function SelfGameScreen() {
 
 function GameDetail({ game }: { game: Game }) {
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [tab, setTab] = useState<'matches' | 'table'>('matches');
   const [showRules, setShowRules] = useState(false);
   const [confirmFinish, setConfirmFinish] = useState(false);
@@ -42,6 +43,7 @@ function GameDetail({ game }: { game: Game }) {
   const [review, setReview] = useState<number>();
   const rail = useRef<ScrollView>(null);
   const page = useRef<ScrollView>(null);
+  const spacing = americano ? (height < 840 ? S.sm : 10) : S.lg;
   const count = americano ? game.players.length : game.teams.length;
   const member = americano ? plural(count, 'игрок', 'игрока', 'игроков') : plural(count, 'пара', 'пары', 'пар');
   const live = game.status === 'live';
@@ -66,7 +68,7 @@ function GameDetail({ game }: { game: Game }) {
   const fixed = current.every(m=>matchRules(game,m).scoring==='total');
   const caption = preview ? 'Будущие пары. Счёт доступен только в текущем раунде.' : review ? 'Прошедший раунд. Счёт уже в таблице.'
     : timed.length ? 'После сигнала доиграйте мяч и зафиксируйте счёт на всех кортах.'
-    : fixed ? '«+» добавляет очко. Введите итог одной пары, и вторая получит оставшиеся очки.'
+    : fixed ? 'Достаточно ввести счёт одной пары.'
     : 'Нажимайте «+» за каждый мяч или впишите счёт под каждой парой.';
   useEffect(()=>{
     if(tab==='matches' && !review)rail.current?.scrollTo({x:Math.max(0,(game.round-4)*50),animated:false});
@@ -96,7 +98,7 @@ function GameDetail({ game }: { game: Game }) {
   return <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <GamePage title={formatName(game.format)}/>
     <ScrollView ref={page} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[gameStyles.content, { gap: americano ? S.md : S.lg, paddingTop: insets.top + S.xs, paddingBottom: insets.bottom + S.xxl, paddingHorizontal:americano?S.lg:S.xl }]}>
+      contentContainerStyle={[gameStyles.content, { gap: spacing, paddingTop: insets.top + S.xs, paddingBottom: insets.bottom + S.xxl, paddingHorizontal:americano?S.lg:S.xl }]}>
         <View style={s.toolbar}>
           <Pressable accessibilityRole="button" accessibilityLabel="К списку игр" style={s.circle}
             onPress={()=>router.canGoBack()?router.back():router.replace('/(tabs)/self-game')}>
