@@ -89,7 +89,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
   // Сегодня у корта всё прошло (поздний вечер) — сразу открываем завтра,
   // а не «время закончилось». Один раз: если человек сам вернётся на
   // сегодня, не перебрасываем его обратно.
-  const advanced = useRef(false);
+  const advanced = useRef(!!back.d && !back.review && !back.h);
   useEffect(() => {
     if (review || advanced.current || !row || date !== today()) return;
     advanced.current = true;
@@ -152,7 +152,7 @@ export function CourtPage({ courtId, football }: { courtId?: string; football?: 
 
         {/* Большая фотография — корты выбирают глазами. Листается пальцем. */}
         <Gallery photos={photosOf(about, row.courtId)}
-          height={Math.round(Math.min(width, 520) * (review && sel ? 0.42 : 0.72))} />
+          height={Math.round(Math.min(width, 520) * (!row.isFootball && !about?.photos?.length ? 0.45 : review && sel ? 0.42 : 0.72))} />
 
         {(!review || !sel) && <>
 

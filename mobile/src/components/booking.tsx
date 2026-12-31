@@ -15,6 +15,8 @@ import { C, S, HIT, DISP, DISP_MED, EYEBROW, BODY, sheet, R } from '../theme';
 import { api, rub, mediaUrl, getToken, ApiError, type ApiCourt, type ApiFreeCoach, type ApiGrid, type ApiHour } from '../api';
 import { useApi } from '../useApi';
 import { IMG, COURT_PHOTOS } from '../images';
+import { panoramaId } from '../courtPanorama';
+import { withCourtStyle } from '../courtStyle';
 import { IconWhatsApp, IconCheck } from './icons';
 import { Gallery } from './gallery';
 import { today, addDays, weekdayShort, weekday, dayNumber, dayMonth, hh, plural } from '../dates';
@@ -45,7 +47,9 @@ export const canStart = (h: ApiHour, hours: number) => h.status === 'free' && h.
 /** Фото площадки: загруженные клубом в админке, иначе временные. */
 export function photosOf(c: ApiCourt | undefined, courtId: string): ImageSourcePropType[] {
   if (c?.photos?.length) return c.photos.map(u => ({ uri: mediaUrl(u) }));
-  return COURT_PHOTOS[courtId] ?? [IMG[courtId] ?? IMG.c1];
+  if (c?.isFootball || courtId === 'f1') return [IMG.f1];
+  const color = withCourtStyle({ courtId, isFootball: false, color: c?.color }).color;
+  return COURT_PHOTOS[panoramaId(courtId, color)];
 }
 
 export function useCourtPhotos() {

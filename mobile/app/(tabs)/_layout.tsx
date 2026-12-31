@@ -4,13 +4,14 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'ex
 import { ClubTabIcon } from '../../src/components/clubTabIcon';
 import { AccessibilityInfo, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Tabs } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, DISP, DISP_MED, sheet, useTheme } from '../../src/theme';
 import { useClub } from '../../src/club';
 
-const BAR = 68;
-const TAB_W = 102;
+const BAR = 71;
+const TAB_W = 114.5;
 
 function TabGlass() {
   const scheme = useTheme();
@@ -30,8 +31,11 @@ function TabGlass() {
         : Platform.OS === 'web' ? <View style={[StyleSheet.absoluteFill, s.webGlass]} />
         : <BlurView intensity={65} tint={C.blur} style={StyleSheet.absoluteFill} />}
       <View style={[StyleSheet.absoluteFill, s.tint, native && !solid && {
-        backgroundColor: scheme === 'dark' ? 'rgba(3,17,12,.31)' : 'rgba(255,255,255,.32)',
+        backgroundColor: scheme === 'dark' ? 'rgba(9,15,20,.5)' : 'rgba(255,255,255,.32)',
       }]} />
+      {!solid && <LinearGradient colors={['rgba(255,255,255,.18)', 'rgba(255,255,255,.015)', 'rgba(255,255,255,.06)']}
+        start={{ x:0.05, y:0 }} end={{ x:0.52, y:1 }}
+        style={[StyleSheet.absoluteFill, { borderRadius:BAR / 2 }]} />}
     </View>
   );
 }
@@ -44,17 +48,17 @@ export default function TabsLayout() {
 
   // Панель ровно по своим пунктам и по центру экрана, но всегда с полями
   const count = club.showTournaments ? 4 : 3;
-  const room = width - Math.round(width * 0.045) * 2;
+  const room = width - (width <= 375 ? 18 : 28);
   const barW = Math.min(room, count * TAB_W + 10);
   const side = Math.round((width - barW) / 2);
 
   // На iPhone с полосой жеста висим прямо над ней, не отступая на всю
   // безопасную зону, — иначе панель уезжает слишком высоко.
-  const bottom = insets.bottom > 0 ? Math.max(insets.bottom - 14, 8) : 12;
+  const bottom = insets.bottom > 0 ? Math.max(insets.bottom - 14, 10) : 17;
 
   return (
     <Tabs
-      screenOptions={{
+      screenOptions={({ navigation }) => ({
         headerStyle: { backgroundColor: C.ink },
         headerTintColor: C.text,
         headerShadowVisible: false,
@@ -79,22 +83,22 @@ export default function TabsLayout() {
           shadowRadius: 22, shadowOffset: { width: 0, height: 10 },
           elevation: 14,
         },
-        tabBarItemStyle: { overflow: 'hidden', paddingHorizontal: 0, borderRadius: BAR / 2 },
+        tabBarItemStyle: { overflow: 'hidden', paddingHorizontal: 0, borderRadius: BAR / 2,
+          borderWidth: 1, borderColor: navigation.isFocused() ? (C.mode === 'dark' ? 'rgba(255,255,255,.25)' : C.lineStrong) : 'transparent' },
         tabBarBackground: () => <TabGlass />,
-        tabBarActiveBackgroundColor: C.mode === 'dark' ? 'rgba(204,248,119,.15)' : 'rgba(32,101,68,.12)',
+        tabBarActiveBackgroundColor: C.mode === 'dark' ? 'rgba(255,255,255,.13)' : 'rgba(32,101,68,.12)',
         tabBarLabelPosition: 'below-icon',
         // Выбранная вкладка — акцентом клуба, как принято в iOS
-        tabBarActiveTintColor: C.accent,
+        tabBarActiveTintColor: C.mode === 'dark' ? '#D0FB46' : C.accent,
         // Светлее макета: на #68766D подпись давала контраст 4.1 при норме 4.5
-        tabBarInactiveTintColor: C.tabInactive,
+        tabBarInactiveTintColor: C.mode === 'dark' ? '#F6F8FB' : C.tabInactive,
         tabBarLabelStyle: {
-          fontFamily: DISP_MED, fontSize: width < 360 ? 10 : 11,
-          lineHeight: 13, letterSpacing: 0.2,
+          fontFamily: DISP_MED, fontSize: width < 350 ? 10 : 11.75,
+          lineHeight: 14, letterSpacing: -0.2,
           marginTop: 2,
         },
         sceneStyle: { backgroundColor: C.ink },
-      }}>
-      {/* Расписание больше не отдельная вкладка: сетка стоит на главной */}
+      })}>
       <Tabs.Screen name="index" options={{
         title: 'Главная', headerShown: false,
         tabBarIcon: ({ color, focused }) => <ClubTabIcon name="home" color={color as string} focused={focused} /> }} />
@@ -118,10 +122,12 @@ export default function TabsLayout() {
 }
 
 const s = sheet(() => ({
-  tint: { backgroundColor: C.glass,
-    borderWidth: 1, borderColor: C.glassLine,
-    borderTopColor: C.mode === 'dark' ? 'rgba(255,255,255,.38)' : '#ffffff',
+  tint: { backgroundColor: C.mode === 'dark'
+    ? Platform.OS === 'web' ? 'transparent' : 'rgba(9,15,20,.78)' : C.glass,
+    borderWidth: 1, borderColor: C.mode === 'dark' ? 'rgba(255,255,255,.27)' : C.glassLine,
+    borderTopColor: C.mode === 'dark' ? 'rgba(255,255,255,.57)' : '#ffffff',
     borderRadius: BAR / 2 },
   // На вебе BlurView даёт лишний слой; backdrop-filter делает то же дешевле
-  webGlass: { backgroundColor: C.glassWeb, backdropFilter: 'blur(24px) saturate(165%)' } as any,
+  webGlass: { backgroundColor: C.mode === 'dark' ? 'rgba(13,20,22,.78)' : C.glassWeb,
+    backdropFilter: 'blur(18px) saturate(190%)', borderRadius: BAR / 2 },
 }));

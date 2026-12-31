@@ -1,29 +1,35 @@
-// Фотографии клуба — прислал заказчик (f1–f8), разрешил использовать в
-// приложении. Карточки и галереи кортов, обложка главной, обложки турниров.
-// Своё фото площадки, загруженное в админке, показывается вместо этих.
+import type { ImageSourcePropType } from 'react-native';
+import type { PanoramaId } from './courtPanorama';
+
+// Панорамы из утверждённого макета. Снимки из админки имеют приоритет.
+export const halls: Record<PanoramaId, ImageSourcePropType> = {
+  c1: require('../assets/img/hall-c1.jpg'),
+  c2: require('../assets/img/hall-c2.jpg'),
+  c3: require('../assets/img/hall-c3.jpg'),
+  c4: require('../assets/img/hall-c4.jpg'),
+  c5: require('../assets/img/hall-c5.jpg'),
+  c6: require('../assets/img/hall-c6.jpg'),
+};
+
 const F1 = require('../assets/img/club-f1.webp');
 const F2 = require('../assets/img/club-f2.webp');
-const F3 = require('../assets/img/club-f3.webp');
-const F4 = require('../assets/img/club-f4.webp');
 const F5 = require('../assets/img/club-f5.webp');
 const F6 = require('../assets/img/club-f6.webp');
-const F8 = require('../assets/img/club-f8.webp');
 /** Мини-футбольное поле — 777.png от заказчика (мяч и бутсы Padel Magas), обрезано в 4:3. */
 const PITCH = require('../assets/img/club-777.webp');
 
 export const IMG: Record<string, any> = {
-  c1: F1, c2: F2, c3: F3, c4: F4, c5: F5, c6: F6,
+  ...halls,
   f1: PITCH,
 };
-/** Фотографии для галереи на экране площадки: первый кадр — карточка корта. */
-export const COURT_PHOTOS: Record<string, any[]> = {
-  c1: [F1, F8, F3],
-  c2: [F2, F5, F4],
-  c3: [F3, F1, F6],
-  c4: [F4, F2, F5],
-  c5: [F5, F6, F8],
-  c6: [F6, F3, F1],
-  f1: [PITCH],
+// Второй ракурс в галерее соответствует цвету выбранного покрытия.
+export const COURT_PHOTOS: Record<PanoramaId, ImageSourcePropType[]> = {
+  c1: [halls.c1, halls.c3, halls.c6],
+  c2: [halls.c2, halls.c4],
+  c3: [halls.c3, halls.c6, halls.c1],
+  c4: [halls.c4, halls.c2],
+  c5: [halls.c5, halls.c1, halls.c6],
+  c6: [halls.c6, halls.c3, halls.c1],
 };
 
 // Обложки турниров. Менеджер выбирает их в админке — здесь это ключ в данных.
